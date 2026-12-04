@@ -137,7 +137,7 @@
         <service
             android:name=".DownloadTileService"
             android:exported="true"
-            android:icon="@drawable/ic_launcher_foreground"
+            android:icon="@drawable/ic_launcher_monochrome"
             android:label="Clipboard link"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

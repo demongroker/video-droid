@@ -1,3 +1,11 @@
+## 2.9.5 (versionCode 117)
+
+### Changed
+- Launcher icon rebuilt on the cosmic palette while keeping VideoDroid's ember identity: void field,
+  crimson film frame with a play notch cut out of it, monochrome layer for themed icons and round
+  legacy mipmaps. The Quick Settings tile icon now points at the silhouette drawable instead of the
+  full-colour foreground.
+
 ## 2.9.4 (versionCode 116)
 
 ### Changed
