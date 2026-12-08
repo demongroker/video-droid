@@ -1,3 +1,10 @@
+## 2.9.6 (versionCode 118)
+
+### Changed
+- Removed Media3/ExoPlayer and its UI, common and datasource modules — nothing in the app
+  referenced them, so they only added download size. Shrinks the APK.
+- One coroutines version (1.11.0); 1.7.3 was declared beside it.
+
 ## 2.9.5 (versionCode 117)
 
 ### Changed
