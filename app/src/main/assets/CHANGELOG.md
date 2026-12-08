@@ -1,3 +1,9 @@
+## 2.9.7 (versionCode 119)
+
+### Added
+- Search in the Library. Filters the current list as you type, case-insensitive, and keeps
+  the chosen sort order. A query with no hits says so and offers one tap to clear it.
+
 ## 2.9.6 (versionCode 118)
 
 ### Changed

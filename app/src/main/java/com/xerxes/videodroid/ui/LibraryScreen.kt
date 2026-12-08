@@ -29,6 +29,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +73,9 @@ fun LibraryScreen(
     ready: Boolean,
     listMode: Boolean,
     sort: LibrarySort,
+    query: String,
+    onQuery: (String) -> Unit,
+    totalCount: Int,
     selectedIds: Set<Long>,
     storageText: String,
     storagePercent: Int,
@@ -135,6 +139,22 @@ fun LibraryScreen(
             }
         }
 
+        if (totalCount > 0) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                placeholder = { Text(LibraryCopy.SEARCH_HINT, color = tones.muted) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        TextButton(onClick = { onQuery("") }) { Text("✕", color = tones.muted) }
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+
         if (selectedIds.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -156,6 +176,22 @@ fun LibraryScreen(
         if (!ready) {
             // Lock gate pending: the biometric prompt is system UI; render no content here.
             Box(Modifier.fillMaxSize())
+            return@Column
+        }
+
+        if (items.isEmpty() && query.isNotBlank()) {
+            Column(
+                Modifier.fillMaxSize().padding(top = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    LibraryCopy.noMatchTitle(query),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = { onQuery("") }) { Text("Clear search") }
+            }
             return@Column
         }
 

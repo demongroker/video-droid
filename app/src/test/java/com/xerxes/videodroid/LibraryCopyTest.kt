@@ -96,4 +96,30 @@ class LibraryCopyTest {
         assertTrue(LibraryCopy.EMPTY_HINT.contains("Download tab"))
         assertEquals("Go to Download", LibraryCopy.EMPTY_ACTION)
     }
+
+    // ---- search -----------------------------------------------------------------------
+
+    @Test
+    fun searchIgnoresCaseAndSurroundingSpace() {
+        assertTrue(LibraryCopy.matches("alpha", "Alpha.mp4"))
+        assertTrue(LibraryCopy.matches("  .MP4 ", "Alpha.mp4"))
+        assertTrue(!LibraryCopy.matches("beta", "Alpha.mp4"))
+    }
+
+    @Test
+    fun blankQueryKeepsEverything() {
+        assertEquals(rows.size, LibraryCopy.filter(rows, "   ") { it.name }.size)
+        assertEquals(rows.size, LibraryCopy.filter(rows, "") { it.name }.size)
+    }
+
+    @Test
+    fun filterKeepsSourceOrder() {
+        val hit = LibraryCopy.filter(rows, "a") { it.name }.map { it.name }
+        assertEquals(listOf("beta.mp4", "Alpha.mp4", "gamma.mp4"), hit)
+    }
+
+    @Test
+    fun noMatchTitleQuotesTheQuery() {
+        assertEquals("No downloads match “cats”", LibraryCopy.noMatchTitle(" cats "))
+    }
 }

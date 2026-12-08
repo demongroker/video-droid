@@ -28,6 +28,7 @@ object LibraryCopy {
     const val EMPTY_HINT = "Paste a link on the Download tab to start."
     const val EMPTY_ACTION = "Go to Download"
     const val LOCKED_HINT = "Unlock to see your downloads"
+    const val SEARCH_HINT = "Search downloads"
 
     /** The toggle offers the OTHER view: in list mode the button says "Grid". */
     fun viewToggleLabel(listMode: Boolean): String = if (listMode) "Grid" else "List"
@@ -52,6 +53,20 @@ object LibraryCopy {
         if (totalBytes <= 0) return 0
         return (((totalBytes - freeBytes).toDouble() / totalBytes) * 100).toInt().coerceIn(0, 100)
     }
+
+    /** Case-insensitive substring match on the visible name; blank query matches everything. */
+    fun matches(query: String, name: String): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return name.lowercase(Locale.US).contains(q.lowercase(Locale.US))
+    }
+
+    fun <T> filter(items: List<T>, query: String, nameOf: (T) -> String): List<T> {
+        if (query.isBlank()) return items
+        return items.filter { matches(query, nameOf(it)) }
+    }
+
+    fun noMatchTitle(query: String): String = "No downloads match “${query.trim()}”"
 
     /** Newest/largest descending, name ascending and case-insensitive. */
     fun <T> sort(

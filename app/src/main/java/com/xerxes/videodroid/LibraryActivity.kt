@@ -46,6 +46,8 @@ class LibraryActivity : AppCompatActivity() {
 
     // Compose state: reload() and the selection actions write these; no adapter, no notifyDataSetChanged.
     private val items = mutableStateOf<List<LibraryItem>>(emptyList())
+    private val allItems = mutableStateOf<List<LibraryItem>>(emptyList())
+    internal val queryState = mutableStateOf("")
     private val selected = mutableStateOf<Set<Long>>(emptySet())
     internal val sortState = mutableStateOf(LibrarySort.DATE)
     internal val listMode = mutableStateOf(false)
@@ -94,6 +96,9 @@ class LibraryActivity : AppCompatActivity() {
                     ready = ready.value,
                     listMode = listMode.value,
                     sort = sortState.value,
+                    query = queryState.value,
+                    onQuery = { q -> applyQuery(q) },
+                    totalCount = allItems.value.size,
                     selectedIds = selected.value,
                     storageText = storageTextState.value,
                     storagePercent = storagePercentState.intValue,
@@ -156,9 +161,20 @@ class LibraryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) { loadItems() }
             if (isFinishing || isDestroyed) return@launch
-            items.value = sortItems(loaded)
+            allItems.value = sortItems(loaded)
+            publish()
             updateStorage()
         }
+    }
+
+    /** One place writes [items]: sorted source filtered by the search box. */
+    private fun publish() {
+        items.value = LibraryCopy.filter(allItems.value, queryState.value) { it.name }
+    }
+
+    private fun applyQuery(q: String) {
+        queryState.value = q
+        publish()
     }
 
     private fun sortItems(list: List<LibraryItem>): List<LibraryItem> =
@@ -167,7 +183,8 @@ class LibraryActivity : AppCompatActivity() {
     private fun applySort(entry: LibrarySort) {
         sortState.value = entry
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SORT, entry.pref).apply()
-        items.value = sortItems(items.value)
+        allItems.value = sortItems(allItems.value)
+        publish()
     }
 
     /** Grid (2 columns) or a single-column list; remembered between launches. */
