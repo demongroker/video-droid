@@ -329,6 +329,34 @@ def _is_network_error(exc):
     return any(h in msg for h in _TRANSIENT_HINTS)
 
 
+class NotEnoughSpace(Exception):
+    """Disk full: permanent, never retried, reported with both numbers."""
+
+
+SPACE_FLOOR = 512 * 1024 * 1024
+
+
+def _free_bytes(path):
+    try:
+        st = os.statvfs(path)
+        return st.f_bavail * st.f_frsize
+    except (AttributeError, OSError):
+        return None
+
+
+def _space_guard(outdir, need_bytes):
+    """Refuse before the disk is full, not after. `need_bytes` 0 = floor only."""
+    free = _free_bytes(outdir)
+    if free is None:
+        return
+    required = max(SPACE_FLOOR, int(need_bytes * 1.25)) if need_bytes > 0 else SPACE_FLOOR
+    if free < required:
+        raise NotEnoughSpace(
+            "Not enough space — needs about %s, only %s free"
+            % (_human_bytes(required), _human_bytes(free))
+        )
+
+
 def _hook_status_line(d):
     """Honest status. Never a numeric % unless total_bytes or estimate is known."""
     downloaded = d.get("downloaded_bytes") or 0
@@ -353,6 +381,16 @@ def _hook_status_line(d):
 
 def _hook(d):
     _check_cancel()
+    # Size-aware space check, once per job: yt-dlp knows the total only after probing.
+    if not getattr(_job_state, "space_checked", False):
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        try:
+            total = int(total)
+        except (TypeError, ValueError):
+            total = 0
+        if total > 0:
+            _job_state.space_checked = True
+            _space_guard(getattr(_job_state, "outdir", "."), total)
     if d.get("status") != "downloading":
         return
     text, pct = _hook_status_line(d)
@@ -601,6 +639,9 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
     global _progress_cb, _last_status, _last_pct, _last_t
     _progress_cb = progress
     _set_progress_cb(progress)
+    _job_state.outdir = outdir
+    _job_state.space_checked = False
+    _space_guard(outdir, 0)
     _set_cancel_check(cancel_check)
     _last_status = "Downloading..."
     _last_pct = -1
@@ -681,6 +722,9 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
             except (_Cancelled, NeedXLogin, NoVideoInTweet, XUnavailable):
                 raise
             except Exception as exc:
+                if "not enough space" in str(exc).lower():
+                    # yt-dlp wraps hook exceptions in DownloadError; keep the numbers.
+                    raise NotEnoughSpace(str(exc))
                 if (
                     cookie_ok
                     and not state["dropped_cookies"]

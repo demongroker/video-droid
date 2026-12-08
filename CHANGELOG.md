@@ -1,3 +1,11 @@
+## 2.9.8 (versionCode 120)
+
+### Fixed
+- A full disk is now refused before a download starts, with both numbers ("needs about
+  1.2 GB, only 700 MB free") instead of a retry loop that left half-written files behind.
+  Checked in the UI before queueing, again in the service for share/resume paths, and once
+  more in the engine as soon as the real file size is known.
+
 ## 2.9.7 (versionCode 119)
 
 ### Added

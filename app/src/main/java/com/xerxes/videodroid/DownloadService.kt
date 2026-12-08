@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 
 class DownloadService : Service() {
@@ -676,6 +677,17 @@ class DownloadService : Service() {
         var listener: Listener? = null
 
         fun start(ctx: Context, url: String, opts: FormatOptions, localPath: String = "") {
+            // Backstop for every entry point (share sheet, queue resume, quick share): the
+            // ViewModel already refuses, but none of those paths go through it.
+            val free = runCatching {
+                (ctx.getExternalFilesDir(null) ?: ctx.filesDir).usableSpace
+            }.getOrDefault(Long.MAX_VALUE)
+            StorageGuard.cannotStart(free)?.let { reason ->
+                android.os.Handler(ctx.mainLooper).post {
+                    Toast.makeText(ctx, reason, Toast.LENGTH_LONG).show()
+                }
+                return
+            }
             val i = Intent(ctx, DownloadService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_URL, url)

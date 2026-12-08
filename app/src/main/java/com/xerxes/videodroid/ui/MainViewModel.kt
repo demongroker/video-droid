@@ -8,6 +8,7 @@ import com.xerxes.videodroid.DownloadQueue
 import com.xerxes.videodroid.DownloadService
 import com.xerxes.videodroid.FormatOptions
 import com.xerxes.videodroid.FormatResult
+import com.xerxes.videodroid.StorageGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -191,6 +192,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         busy = false,
                         statusText = "Already in queue — that link is waiting.\nSee the Queue tab.",
                         stickyStatusUntil = System.currentTimeMillis() + 3000L,
+                    )
+                }
+                return@launch
+            }
+            // A full disk cannot be retried into existence. Say so before anything starts.
+            val freeBytes = withContext(Dispatchers.IO) {
+                ((ctx.getExternalFilesDir(null) ?: ctx.filesDir)).usableSpace
+            }
+            StorageGuard.cannotStart(freeBytes)?.let { reason ->
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        statusText = reason,
+                        stickyStatusUntil = System.currentTimeMillis() + 5000L,
                     )
                 }
                 return@launch
