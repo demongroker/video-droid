@@ -1,3 +1,10 @@
+## 2.10.0 (versionCode 122)
+
+### Added
+- Batch paste: paste several links at once and all of them queue, in the order pasted, up to
+  20. Duplicates are skipped, bare hosts and prose in between are ignored, and the status line
+  says `Queued 3 of 4 links` (or that they are already in the queue).
+
 ## 2.9.9 (versionCode 121)
 
 ### Added

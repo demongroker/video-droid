@@ -1,5 +1,6 @@
 package com.xerxes.videodroid
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,5 +44,44 @@ class ClipboardLinkTest {
     @Test
     fun trimsSurroundingWhitespace() {
         assertTrue(ClipboardLink.looksDownloadable("  https://x.com/a/status/1  "))
+    }
+
+    // ---- batch paste ------------------------------------------------------------------
+
+    @Test
+    fun splitsOnAnyWhitespaceAndKeepsOrder() {
+        val raw = "https://a.com/1.mp4\nhttps://b.com/2.mp4\thttps://c.com/3.mp4"
+        assertEquals(
+            listOf("https://a.com/1.mp4", "https://b.com/2.mp4", "https://c.com/3.mp4"),
+            ClipboardLink.splitLinks(raw),
+        )
+    }
+
+    @Test
+    fun dropsBareHostsAndProse() {
+        val raw = "look at https://x.com/ and https://a.com/real/1.mp4 thanks"
+        assertEquals(listOf("https://a.com/real/1.mp4"), ClipboardLink.splitLinks(raw))
+    }
+
+    @Test
+    fun stripsTrailingPunctuationAndDuplicates() {
+        val raw = "(https://a.com/1.mp4), https://a.com/1.mp4; <https://b.com/2.mp4>"
+        assertEquals(
+            listOf("https://a.com/1.mp4", "https://b.com/2.mp4"),
+            ClipboardLink.splitLinks(raw),
+        )
+    }
+
+    @Test
+    fun singleLinkReturnsOne() {
+        assertEquals(listOf("https://a.com/1.mp4"), ClipboardLink.splitLinks("https://a.com/1.mp4"))
+        assertEquals(emptyList<String>(), ClipboardLink.splitLinks("   "))
+    }
+
+    @Test
+    fun honoursTheCap() {
+        val raw = (1..30).joinToString(" ") { "https://a.com/$it.mp4" }
+        assertEquals(5, ClipboardLink.splitLinks(raw, max = 5).size)
+        assertEquals(ClipboardLink.MAX_BATCH, ClipboardLink.splitLinks(raw).size)
     }
 }

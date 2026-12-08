@@ -28,4 +28,21 @@ object ClipboardLink {
             false
         }
     }
+
+    /** Upper bound for one paste: more than this is a scraping job, not a download. */
+    const val MAX_BATCH = 20
+
+    /**
+     * One paste can hold several links (a playlist page copied in full, a chat message with
+     * three URLs). Split on any whitespace, keep the ones that actually point at a file, drop
+     * duplicates and keep the order the user pasted them in.
+     */
+    fun splitLinks(raw: String, max: Int = MAX_BATCH): List<String> {
+        val seen = LinkedHashSet<String>()
+        raw.split(Regex("\\s+"))
+            .map { it.trim().trim('<', '>', '"', '\'', ',', ';', ')', '(') }
+            .filter { looksDownloadable(it) }
+            .forEach { seen.add(it) }
+        return seen.take(max.coerceAtLeast(1))
+    }
 }

@@ -8,6 +8,7 @@ import com.xerxes.videodroid.DownloadQueue
 import com.xerxes.videodroid.DownloadService
 import com.xerxes.videodroid.FormatOptions
 import com.xerxes.videodroid.FormatResult
+import com.xerxes.videodroid.ClipboardLink
 import com.xerxes.videodroid.SiteRules
 import com.xerxes.videodroid.StorageGuard
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +169,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startJob(url: String, localPath: String?, settings: JobSettings) {
         val ctx = getApplication<Application>()
+        // A paste can carry several links. Queue the lot instead of downloading only the
+        // first one and leaving the rest in the field where they would be overwritten.
+        val batch = if (localPath.isNullOrBlank()) ClipboardLink.splitLinks(url) else emptyList()
+        if (batch.size > 1) {
+            startBatch(batch, settings)
+            return
+        }
         _state.update {
             it.copy(
                 busy = true,
@@ -249,6 +257,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         queued > 0 -> "Queued ($queued)\nStarting..."
                         else -> "Starting..."
                     },
+                )
+            }
+        }
+    }
+
+    /** Several links from one paste: one storage check, one status line, one queue entry each. */
+    private fun startBatch(links: List<String>, settings: JobSettings) {
+        val ctx = getApplication<Application>()
+        _state.update {
+            it.copy(busy = true, progressVisible = false, stickyStatusUntil = 0L)
+        }
+        viewModelScope.launch {
+            val freeBytes = withContext(Dispatchers.IO) {
+                (ctx.getExternalFilesDir(null) ?: ctx.filesDir).usableSpace
+            }
+            StorageGuard.cannotStart(freeBytes)?.let { reason ->
+                _state.update {
+                    it.copy(busy = false, statusText = reason, stickyStatusUntil = System.currentTimeMillis() + 5000L)
+                }
+                return@launch
+            }
+            val added = withContext(Dispatchers.IO) {
+                var n = 0
+                links.forEach { link ->
+                    if (DownloadQueue.has(ctx, link)) return@forEach
+                    val saved = SiteRules.saved(ctx, link)
+                    val effective = if (saved == null) settings else settings.copy(
+                        quality = if (saved.audioOnly) settings.quality else saved.quality,
+                        audioOnly = saved.audioOnly,
+                        exportOn = if (saved.audioOnly) false else saved.exportOn,
+                    )
+                    runCatching { com.xerxes.videodroid.OpenPageActivity.storeJobUrl(ctx, link) }
+                    DownloadService.start(ctx, link, effective.toFormatOptions(), "")
+                    runCatching {
+                        SiteRules.remember(
+                            ctx,
+                            link,
+                            SiteRules.Rule(settings.quality, settings.audioOnly, settings.exportOn),
+                        )
+                    }
+                    n += 1
+                }
+                n
+            }
+            _state.update {
+                it.copy(
+                    busy = added > 0,
+                    queueCount = DownloadQueue.size(ctx),
+                    statusText = if (added == 0) {
+                        "All ${links.size} links are already in the queue."
+                    } else {
+                        "Queued $added of ${links.size} links\nStarting..."
+                    },
+                    stickyStatusUntil = if (added == 0) System.currentTimeMillis() + 4000L else 0L,
                 )
             }
         }
