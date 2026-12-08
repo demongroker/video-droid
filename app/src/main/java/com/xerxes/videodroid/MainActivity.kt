@@ -123,6 +123,14 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
                             else toast("No link in clipboard")
                         },
                         onGo = { start() },
+                        onPreview = {
+                            val link = url.value.trim()
+                            if (link.isEmpty()) {
+                                statusText = "Paste a link to preview"
+                            } else {
+                                PreviewActivity.start(this@MainActivity, link, settings.value.quality)
+                            }
+                        },
                         onCancel = { vm.cancel() },
                         onOpenResult = { openResult() },
                         onOpenFailedPage = { openFailedPage() },

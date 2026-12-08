@@ -1,3 +1,11 @@
+## 2.11.0 (versionCode 123)
+
+### Added
+- Preview before downloading: `Preview before downloading` under the main button plays the
+  exact stream the download would read, with title, height and length. Catches a wrong link in
+  seconds instead of after 400 MB. Above 360p most sites only offer separate audio/video, so
+  the preview is silent there and says `no sound (video only)` rather than pretending.
+
 ## 2.10.0 (versionCode 122)
 
 ### Added

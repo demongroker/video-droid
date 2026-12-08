@@ -29,8 +29,8 @@ android {
         applicationId "com.xerxes.videodroid"
         minSdk 24
         targetSdk 36
-        versionCode 122
-        versionName "2.10.0"
+        versionCode 123
+        versionName "2.11.0"
 
         // Screenshots for the README need a build that is not FLAG_SECURE. The flag defaults
         // to ON everywhere; only the screenshot job passes -PnoSecureScreens=true, so a
@@ -159,6 +159,11 @@ dependencies {
     // Coroutines & Flow
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
+
+    // Preview player. Only the plain URL + view player: no HLS/DASH, no Compose UI module,
+    // so the download path stays free of player code.
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
 
     // WorkManager
     def work_version = "2.10.0"

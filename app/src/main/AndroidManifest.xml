@@ -84,6 +84,11 @@
             android:exported="false"
             android:label="Settings" />
         <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:label="Preview"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
             android:name=".XLoginActivity"
             android:exported="false"
             android:label="Login X" />

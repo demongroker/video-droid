@@ -60,6 +60,7 @@ fun MainScreen(
     onUrlChange: (String) -> Unit,
     onPaste: () -> Unit,
     onGo: () -> Unit,
+    onPreview: () -> Unit,
     onCancel: () -> Unit,
     onOpenResult: () -> Unit,
     onOpenFailedPage: () -> Unit,
@@ -221,6 +222,16 @@ fun MainScreen(
             shape = MaterialTheme.shapes.small,
         ) {
             Text(MainCopy.goLabel(ui.busy, settings.exportOn), style = MaterialTheme.typography.labelLarge)
+        }
+        // Preview the exact stream before spending the download on it. Only offered once there
+        // is something to look at, and never while a download is already using the pipe.
+        if (url.isNotBlank() && !ui.busy && !ui.progressVisible) {
+            TextButton(
+                onClick = onPreview,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            ) {
+                Text("Preview before downloading", color = tones.muted)
+            }
         }
         if (MainCopy.showCancel(ui.busy)) {
             TextButton(

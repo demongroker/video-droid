@@ -10,6 +10,12 @@ object XCookies {
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
 
+    /** Cookie file for engine calls that need a login, or null when there is none. */
+    fun pathOrNull(context: Context): String? {
+        val f = file(context)
+        return if (f.isFile && f.length() > 0) f.absolutePath else null
+    }
+
     fun exists(context: Context): Boolean {
         val f = file(context)
         return f.isFile && f.length() > 0

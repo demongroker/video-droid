@@ -837,3 +837,93 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
     if twid:
         raise NoVideoInTweet("No video in this tweet")
     raise FileNotFoundError("no file produced for " + url)
+
+
+# --- preview -----------------------------------------------------------------------------
+# Read-only: resolve one progressive stream so the app can show a frame-accurate preview
+# before committing to a download. Nothing is written, no job state is touched.
+
+def _preview_headers(fmt, info):
+    h = dict(fmt.get("http_headers") or {})
+    for k, v in (info.get("http_headers") or {}).items():
+        h.setdefault(k, v)
+    return {str(k): str(v) for k, v in h.items() if v}
+
+
+def probe(url, quality="1080p", cookiefile=None):
+    """Return a JSON string: {ok, url, height, ext, title, duration, headers, error}."""
+    def fail(msg):
+        clean = str(msg or "").replace("\x1f", " ").replace("\x1e", " ").replace("\n", " ")
+        return "\x1f".join(["0", clean[:300]])
+
+    try:
+        want = 1080
+        m = re.search(r"(\d{3,4})", str(quality or ""))
+        if m:
+            want = int(m.group(1))
+    except (TypeError, ValueError):
+        want = 1080
+
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "socket_timeout": 20,
+        "extract_flat": False,
+    }
+    if cookiefile:
+        opts["cookiefile"] = cookiefile
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:  # noqa: BLE001 - reported verbatim to the sheet
+        return fail(str(exc)[:300] or "Could not read that link")
+
+    if not info:
+        return fail("Could not read that link")
+    if info.get("_type") == "playlist":
+        entries = [e for e in (info.get("entries") or []) if e]
+        if not entries:
+            return fail("Nothing playable in that link")
+        info = entries[0]
+
+    def pick(progressive_only):
+        chosen = None
+        for f in info.get("formats") or []:
+            if not f.get("url"):
+                continue
+            if (f.get("vcodec") or "") in ("", "none"):
+                continue
+            if progressive_only and (f.get("acodec") or "") in ("", "none"):
+                continue
+            proto = str(f.get("protocol") or "").lower()
+            if "m3u8" in proto:
+                continue  # HLS needs a playlist reader; the preview plays a plain URL
+            h = f.get("height") or 0
+            if h and want and h > want:
+                continue
+            if chosen is None or (f.get("height") or 0) > (chosen.get("height") or 0):
+                chosen = f
+        return chosen
+
+    # Prefer a stream that carries its own sound; fall back to video-only (silent) because
+    # YouTube and most modern sites only offer separate audio/video for anything above 360p.
+    best = pick(True) or pick(False)
+    if best is None:
+        return fail("This link has no stream the preview can play — download it instead")
+    muted = (best.get("acodec") or "") in ("", "none")
+
+    # Flat record, unit-separator delimited: parsing it needs no JSON library on the Kotlin
+    # side, so the parse is covered by plain JVM unit tests.
+    hdrs = ";".join("%s=%s" % (k, v) for k, v in _preview_headers(best, info).items())
+    clean = lambda t: str(t or "").replace("\x1f", " ").replace("\x1e", " ").replace("\n", " ")
+    return "\x1f".join([
+        "1",
+        str(int(best.get("height") or 0)),
+        "1" if muted else "0",
+        clean(info.get("title")),
+        str(int(info.get("duration") or 0)),
+        clean(hdrs),
+        clean(best["url"]),
+    ])
