@@ -1,3 +1,10 @@
+## 2.9.9 (versionCode 121)
+
+### Added
+- Per-site memory. The options actually used for a link (quality, audio-only, export) are
+  remembered per host, so the second download from the same site starts with them already
+  chosen; change it once and the site follows. No new screen — it only removes repeats.
+
 ## 2.9.8 (versionCode 120)
 
 ### Fixed

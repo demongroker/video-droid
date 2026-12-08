@@ -8,6 +8,7 @@ import com.xerxes.videodroid.DownloadQueue
 import com.xerxes.videodroid.DownloadService
 import com.xerxes.videodroid.FormatOptions
 import com.xerxes.videodroid.FormatResult
+import com.xerxes.videodroid.SiteRules
 import com.xerxes.videodroid.StorageGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -210,18 +211,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
+            // Second download from the same site: reuse what was picked last time instead of
+            // asking again. The remembered value is what THIS job actually used, so one tap
+            // with a different quality is enough to change it.
+            val saved = withContext(Dispatchers.IO) {
+                if (url.isEmpty()) null else SiteRules.saved(ctx, url)
+            }
+            val effective = if (saved == null) settings else settings.copy(
+                quality = if (saved.audioOnly) settings.quality else saved.quality,
+                audioOnly = saved.audioOnly,
+                exportOn = if (saved.audioOnly) false else saved.exportOn,
+            )
             val queued = withContext(Dispatchers.IO) {
                 val already = DownloadQueue.size(ctx)
                 if (url.isNotEmpty()) {
                     runCatching { com.xerxes.videodroid.OpenPageActivity.storeJobUrl(ctx, url) }
                 }
-                DownloadService.start(ctx, url, settings.toFormatOptions(), localPath.orEmpty())
+                DownloadService.start(ctx, url, effective.toFormatOptions(), localPath.orEmpty())
+                if (url.isNotEmpty()) {
+                    runCatching {
+                        SiteRules.remember(
+                            ctx,
+                            url,
+                            SiteRules.Rule(settings.quality, settings.audioOnly, settings.exportOn),
+                        )
+                    }
+                }
                 already
             }
+            val host = SiteRules.host(url)
             _state.update {
                 it.copy(
                     queueCount = queued,
-                    statusText = if (queued > 0) "Queued ($queued)\nStarting..." else "Starting...",
+                    statusText = when {
+                        saved != null && host.isNotEmpty() && saved.quality != settings.quality ->
+                            SiteRules.describe(host, saved)
+                        queued > 0 -> "Queued ($queued)\nStarting..."
+                        else -> "Starting..."
+                    },
                 )
             }
         }
