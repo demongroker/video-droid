@@ -1,3 +1,30 @@
+## 3.0.0 (versionCode 130)
+
+Nine releases since 2.9.4, one theme: fewer surprises. Nothing was removed and the signing key
+is unchanged, so this installs straight over 2.9.x.
+
+### Added
+- **Preview before downloading** — plays the exact stream the download will read, with title,
+  height and length. Silent above 360p on sites that split audio and video, and it says so.
+- **Batch paste** — several links in one paste queue in the order pasted, up to 20, duplicates
+  dropped, prose between them ignored.
+- **Library search** — filters the list as you type, case-insensitive, keeps your sort, and
+  offers one tap to clear when nothing matches.
+- **Per-site memory** — the options a link actually used are remembered per host, so the second
+  download from the same site starts with them chosen.
+
+### Fixed
+- **A full disk is refused before starting**, with both numbers, instead of a retry loop that
+  left half-written files behind. Checked in the UI, in the service for share/resume, and in
+  the engine once the real file size is known.
+
+### Changed
+- Toolchain brought up to date: appcompat 1.8.0, hilt-navigation-compose 1.4.0, Compose BOM
+  2026.11.01, kotlinx-coroutines 1.11.0. Unused Media3 dependencies removed from the download
+  path (the player is only in the preview screen).
+- APK is ~0.9 MB larger than 2.9.x — that is the preview player, and it is the only size this
+  release adds.
+
 ## 2.11.0 (versionCode 123)
 
 ### Added

@@ -5,7 +5,7 @@
 Phone-only Android video downloader. Paste or share a link, pick a quality, tap **Download**.
 yt-dlp and FFmpeg run on the device. No fetch farm, no account.
 
-Current release: **2.9.6** (versionCode 118).
+Current release: **3.0.0** (versionCode 130).
 
 ## Screens and controls
 
