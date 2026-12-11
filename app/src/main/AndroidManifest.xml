@@ -82,8 +82,15 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <!-- content:// and file:// are REQUIRED: video apps hand the chooser a
+                     content:// URI for a local/cached file (e.g. Porneec passes its own
+                     content:// media). An app that declares only http/https will NOT appear
+                     for those — this is why 3.2.0 still missed. Vela declares content+file
+                     alongside http/https in the same filter; we must do the same. -->
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/octet-stream" />
@@ -91,10 +98,15 @@
                 <data android:mimeType="application/mpeg*" />
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/vnd.dvd*" />
+                <data android:mimeType="application/vnd.dolby*" />
+                <data android:mimeType="application/vnd.rn-realmedia*" />
                 <data android:mimeType="application/x-matroska" />
                 <data android:mimeType="application/x-mpegURL" />
                 <data android:mimeType="application/x-extension-mp4" />
                 <data android:mimeType="application/x-quicktimeplayer" />
+                <data android:mimeType="application/x-flac" />
+                <data android:mimeType="application/x-ogg" />
                 <data android:mimeType="application/3gpp*" />
                 <data android:mimeType="application/vnd.3gp*" />
                 <data android:mimeType="application/sdp" />

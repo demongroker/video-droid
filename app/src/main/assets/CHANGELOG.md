@@ -1,3 +1,46 @@
+## 3.3.0 (versionCode 133)
+
+Fix: VideoDroid appears in Porneec/other video apps' "Download with External Downloader" chooser.
+
+- 3.2.0 added the media MIME types but declared only `http`/`https` schemes. Video apps hand
+  the chooser a **`content://`** URI for a local/cached file, so an app declaring only
+  http/https still does not match — that is why VideoDroid stayed missing while Vela appeared.
+- The VIEW filter now also declares `content` and `file` schemes (in the same filter as the
+  MIME types, mirroring Vela/VLC/Nova), plus the remaining Vela MIME types
+  (`application/vnd.dvd*`, `application/vnd.dolby*`, `application/vnd.rn-realmedia*`,
+  `application/x-flac`, `application/x-ogg`).
+
+## 3.2.0 (versionCode 132)
+
+Fix: VideoDroid now actually appears in video apps' "Download with External Downloader" choosers.
+
+### Fixed
+- The 3.1.0 VIEW filter declared only `scheme=http/https`. Android will **not** match a
+  `setDataAndType(uri, "video/*")` intent against a scheme-only filter, so video apps and
+  external-downloader sheets — which query `ACTION_VIEW` *with a MIME type* — never listed
+  VideoDroid. Added the media MIME types (`video/*`, `audio/*`, `application/x-matroska`, …)
+  to the VIEW filter, mirroring the structure a known-good viewer app uses, and kept a separate
+  bare `http/https` filter for untyped "open link" intents. Both filters are needed: a typed
+  intent won't match a scheme-only filter and an untyped URI won't match a typed-only filter.
+
+## 3.1.0 (versionCode 131)
+
+One feature: VideoDroid now shows up as a download manager — not just a share target.
+
+### Added
+- **Download-manager surface ("Open with" / external downloader).** VideoDroid now registers
+  `ACTION_VIEW` for `http`/`https` links (with `BROWSABLE`), so it appears in the same chooser
+  as AB DM and other download managers when a link is opened. Previously it only handled
+  `ACTION_SEND` (the share sheet), so it never showed in "Download with External Downloader"
+  lists. The link arrives in `intent.data` for VIEW intents, and `QuickShareActivity` now reads
+  that first (falling back to `EXTRA_TEXT` for shares) — queuing the link with your saved
+  defaults, exactly one tap.
+
+### Note
+- Because VideoDroid is registered for `http`/`https` + `BROWSABLE`, Android may also offer VideoDroid
+  when you tap a link elsewhere. That is the cost of being a download-manager target (same as
+  AB DM); it never hijacks a link, it just adds a chooser option.
+
 ## 3.0.0 (versionCode 130)
 
 Nine releases since 2.9.4, one theme: fewer surprises. Nothing was removed and the signing key

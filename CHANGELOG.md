@@ -1,3 +1,15 @@
+## 3.3.0 (versionCode 133)
+
+Fix: VideoDroid appears in Porneec/other video apps' "Download with External Downloader" chooser.
+
+- 3.2.0 added the media MIME types but declared only `http`/`https` schemes. Video apps hand
+  the chooser a **`content://`** URI for a local/cached file, so an app declaring only
+  http/https still does not match — that is why VideoDroid stayed missing while Vela appeared.
+- The VIEW filter now also declares `content` and `file` schemes (in the same filter as the
+  MIME types, mirroring Vela/VLC/Nova), plus the remaining Vela MIME types
+  (`application/vnd.dvd*`, `application/vnd.dolby*`, `application/vnd.rn-realmedia*`,
+  `application/x-flac`, `application/x-ogg`).
+
 ## 3.2.0 (versionCode 132)
 
 Fix: VideoDroid now actually appears in video apps' "Download with External Downloader" choosers.
