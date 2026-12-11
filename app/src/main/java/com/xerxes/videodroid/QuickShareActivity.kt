@@ -30,9 +30,15 @@ class QuickShareActivity : Activity() {
         finish()
     }
 
-    /** EXTRA_TEXT (or EXTRA_STREAM's text) — trimmed, first URL-ish token wins. */
+    /** EXTRA_TEXT (or EXTRA_STREAM's text) — trimmed, first URL-ish token wins.
+     *  When opened as a link (ACTION_VIEW from a browser/external-downloader chooser),
+     *  the URL arrives in intent.data rather than EXTRA_TEXT, so check that first. */
     private fun sharedUrl(intent: Intent?): String? {
         if (intent == null) return null
+        intent.dataString?.let { data ->
+            val d = data.trim()
+            if (d.startsWith("http://", true) || d.startsWith("https://", true)) return d
+        }
         val raw = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             ?: intent.getStringExtra(Intent.EXTRA_TEXT)
         val text = raw?.trim().orEmpty()

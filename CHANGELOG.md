@@ -1,3 +1,21 @@
+## 3.1.0 (versionCode 131)
+
+One feature: VideoDroid now shows up as a download manager — not just a share target.
+
+### Added
+- **Download-manager surface ("Open with" / external downloader).** VideoDroid now registers
+  `ACTION_VIEW` for `http`/`https` links (with `BROWSABLE`), so it appears in the same chooser
+  as AB DM and other download managers when a link is opened. Previously it only handled
+  `ACTION_SEND` (the share sheet), so it never showed in "Download with External Downloader"
+  lists. The link arrives in `intent.data` for VIEW intents, and `QuickShareActivity` now reads
+  that first (falling back to `EXTRA_TEXT` for shares) — queuing the link with your saved
+  defaults, exactly one tap.
+
+### Note
+- Because VideoDroid is registered for `http`/`https` + `BROWSABLE`, Android may also offer VideoDroid
+  when you tap a link elsewhere. That is the cost of being a download-manager target (same as
+  AB DM); it never hijacks a link, it just adds a chooser option.
+
 ## 3.0.0 (versionCode 130)
 
 Nine releases since 2.9.4, one theme: fewer surprises. Nothing was removed and the signing key

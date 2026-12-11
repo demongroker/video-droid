@@ -29,8 +29,8 @@ android {
         applicationId "com.xerxes.videodroid"
         minSdk 24
         targetSdk 36
-        versionCode 130
-        versionName "3.0.0"
+        versionCode 131
+        versionName "3.1.0"
 
         // Screenshots for the README need a build that is not FLAG_SECURE. The flag defaults
         // to ON everywhere; only the screenshot job passes -PnoSecureScreens=true, so a
