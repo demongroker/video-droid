@@ -1,3 +1,16 @@
+## 3.2.0 (versionCode 132)
+
+Fix: VideoDroid now actually appears in video apps' "Download with External Downloader" choosers.
+
+### Fixed
+- The 3.1.0 VIEW filter declared only `scheme=http/https`. Android will **not** match a
+  `setDataAndType(uri, "video/*")` intent against a scheme-only filter, so video apps and
+  external-downloader sheets — which query `ACTION_VIEW` *with a MIME type* — never listed
+  VideoDroid. Added the media MIME types (`video/*`, `audio/*`, `application/x-matroska`, …)
+  to the VIEW filter, mirroring the structure a known-good viewer app uses, and kept a separate
+  bare `http/https` filter for untyped "open link" intents. Both filters are needed: a typed
+  intent won't match a scheme-only filter and an untyped URI won't match a typed-only filter.
+
 ## 3.1.0 (versionCode 131)
 
 One feature: VideoDroid now shows up as a download manager — not just a share target.

@@ -72,7 +72,40 @@
             </intent-filter>
             <!-- Download-manager surface: appear in "Open with" / external-downloader
                  choosers when a link is opened (what AB DM and other download managers
-                 register). The link arrives in intent.data, not EXTRA_TEXT. -->
+                 register). The link arrives in intent.data, not EXTRA_TEXT.
+                 A scheme alone is NOT enough: video apps and external-downloader sheets
+                 query ACTION_VIEW WITH a MIME type (setDataAndType(uri, "video/*")), and
+                 Android will not match a typed intent against a scheme-only filter. Declare
+                 the media types (mirroring Vela's proven viewer filter) so the chooser lists
+                 VideoDroid for video/audio links as well as bare scheme links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/mp4" />
+                <data android:mimeType="application/mpeg*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/x-matroska" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/x-extension-mp4" />
+                <data android:mimeType="application/x-quicktimeplayer" />
+                <data android:mimeType="application/3gpp*" />
+                <data android:mimeType="application/vnd.3gp*" />
+                <data android:mimeType="application/sdp" />
+                <data android:mimeType="*/mkv" />
+                <data android:mimeType="*/avi" />
+                <data android:mimeType="*/rmvb" />
+            </intent-filter>
+            <!-- Bare-scheme filter (no mimeType): Android will NOT match a URI-only,
+                 untyped intent (ACTION_VIEW http://... with no type) against the typed
+                 filter above. Vela keeps a separate scheme-only filter for exactly this
+                 reason; without it, "open link → choose app" style choosers miss us. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
