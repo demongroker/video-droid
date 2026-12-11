@@ -125,6 +125,35 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <!-- MIME-ONLY filter (no scheme): matches an intent that sets a TYPE but
+                 supplies NO data URI (Intent(ACTION_VIEW).setType("video/*")). Some
+                 external-downloader sheets enumerate handlers this way; a filter that
+                 declares schemes does NOT match a scheme-less typed intent. Vela carries
+                 this exact filter and therefore appears where a scheme-only app does not. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Streaming-scheme family: rtsp/rtmp/rtp/mms/udp handlers. Mirrors Vela so
+                 streaming playback choosers list VideoDroid too. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rtmp" />
+                <data android:scheme="rtmps" />
+                <data android:scheme="rtp" />
+                <data android:scheme="rtsp" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmst" />
+                <data android:scheme="mmsh" />
+                <data android:scheme="tcp" />
+                <data android:scheme="udp" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".AboutActivity"

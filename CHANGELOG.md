@@ -1,3 +1,17 @@
+## 3.3.2 (versionCode 135)
+
+Fix: VideoDroid still absent from Porneec's "Download with External Downloader" sheet while Vela
+(VideoDroid's own sibling app) appears.
+
+- Root cause: Vela registers **four** VIEW filters; VideoDroid had only two. The missing one that
+  matters is the **MIME-only filter with NO scheme** (`video/*`, `audio/*`, `image/*`, `text/plain`).
+  When an app enumerates handlers with `Intent(ACTION_VIEW).setType("video/*")` and **no data URI**,
+  Android matches ONLY a scheme-less mimeType filter — a filter that also declares a scheme
+  (`content`,`http`,…) does NOT match a scheme-less typed intent. That is why every scheme-bearing
+  filter added in 3.2.0/3.3.0 still missed, while Vela (which carries the scheme-less filter) showed.
+- VideoDroid now mirrors Vela's full four-filter set: typed (schemes+mimes), bare scheme (http/https),
+  **MIME-only no-scheme**, and the streaming family (rtsp/rtmp/rtp/mms/udp).
+
 ## 3.3.1 (versionCode 134)
 
 Fix: the app kept offering an **older** version ("Update 3.0.0 ready — Install") even after a newer
