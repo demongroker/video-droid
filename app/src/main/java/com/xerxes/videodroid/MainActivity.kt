@@ -246,6 +246,13 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
         window.decorView.post { if (hasWindowFocus()) runCatching { checkClipboardBanner() } }
         super.onResume()
         NavHelper.sync(this, R.id.tab_download)
+        // Drop a stale "Update X ready" job whose version is no longer newer than
+        // what is installed (e.g. a newer build was sideloaded by hand). Otherwise
+        // the persisted VERIFIED job keeps offering an older APK forever.
+        runCatching {
+            val pkg = packageManager.getPackageInfo(packageName, 0)
+            UpdateState.purgeStaleVerified(this, pkg.versionName ?: "0.0")
+        }
         ticker = object : Runnable {
             override fun run() {
                 refreshUpdateUi()

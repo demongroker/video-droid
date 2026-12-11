@@ -137,6 +137,23 @@ object UpdateState {
             .apply()
     }
 
+    /**
+     * Drop a stale VERIFIED job whose version is no longer newer than what is
+     * installed (e.g. the user sideloaded the newer build, or installed it by
+     * hand and the old downloaded job lingers in prefs + cache). Without this the
+     * "Update X ready" chip renders from persisted state forever and keeps
+     * offering an OLDER build than the one already installed.
+     */
+    fun purgeStaleVerified(context: Context, installedVersion: String) {
+        val v = jobVersion(context) ?: return
+        if (jobState(context) != UpdateJobState.VERIFIED) return
+        if (UpdateChecker.isNewer(v, installedVersion)) return
+        // Cached APK for the stale job is useless now — delete it too.
+        java.io.File(context.cacheDir, "VideoDroid-update.apk").delete()
+        java.io.File(context.cacheDir, "VideoDroid-update.apk.part").delete()
+        reset(context)
+    }
+
     /** True when a download for [version] is in flight (also true across a relaunch). */
     fun isDownloadActive(context: Context, version: String? = null): Boolean {
         if (UpdateService.isDownloadRunning()) return version == null || jobVersion(context) == version

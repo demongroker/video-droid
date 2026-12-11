@@ -1,3 +1,17 @@
+## 3.3.1 (versionCode 134)
+
+Fix: the app kept offering an **older** version ("Update 3.0.0 ready — Install") even after a newer
+build was already installed.
+
+- The in-app updater persisted a "downloaded & verified" job (e.g. 3.0.0 from an earlier session) in
+  prefs + cache. The header chip and sheet rendered that stored job as "ready to install" without
+  ever comparing it to the installed version or the current latest release, so a stale job nagged
+  forever — and after a manual/sideload install it offered a build OLDER than the one running.
+- `UpdateState.purgeStaleVerified()` now drops a VERIFIED job (and deletes its cached APK) whenever
+  its version is not newer than the installed app. Called on every `onResume`.
+- A fresh update check already resolved `releases/latest` correctly (v3.3.0); this was purely a
+  stale-persisted-state render bug, not a network/version-resolution problem.
+
 ## 3.3.0 (versionCode 133)
 
 Fix: VideoDroid appears in Porneec/other video apps' "Download with External Downloader" chooser.
