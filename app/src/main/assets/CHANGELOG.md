@@ -1,3 +1,14 @@
+## 3.3.3 (versionCode 136)
+
+State-truth fixes:
+
+- Main screen header and "Cancel current" now come from the **active** job count (rows that are
+  neither failed nor paused). A queue holding only failed rows no longer reads "working".
+- Library marks rows whose file is gone as **File missing** instead of showing 0 MB.
+- **Clear failed (N)** is a visible button at the top of the queue, not only inside the More menu.
+- Settings → SOURCES gets a **Downloads folder** picker (saved Documents tree, default
+  Download/VideoDroid); the download engine and the Library scan both use that root.
+
 ## 3.3.2 (versionCode 135)
 
 Fix: VideoDroid still absent from Porneec's "Download with External Downloader" sheet while Vela
