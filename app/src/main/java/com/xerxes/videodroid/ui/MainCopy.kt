@@ -60,13 +60,12 @@ object MainCopy {
 
     /**
      * "ready" used to be a hardcoded label, so the header claimed everything was fine even with
-     * a queue full of failed rows. Say what is actually true.
+     * a queue full of failed rows. Say what is actually true: "working" only when there is an
+     * active job (not failed, not paused) — failed rows alone must fall back to "N in queue".
      */
-    fun statePill(busy: Boolean, queueCount: Int, waiting: Int, progressVisible: Boolean): String = when {
-        progressVisible && waiting > 0 -> "working · $waiting waiting"
-        progressVisible -> "working"
-        busy && waiting > 0 -> "working · $waiting waiting"
-        busy -> "working"
+    fun statePill(activeJobs: Int, queueCount: Int, waiting: Int, progressVisible: Boolean): String = when {
+        activeJobs > 0 && waiting > 0 -> "working · $waiting waiting"
+        activeJobs > 0 -> "working"
         queueCount > 0 -> "$queueCount in queue — tap Queue"
         else -> "ready"
     }
@@ -77,8 +76,8 @@ object MainCopy {
         else -> "Download"
     }
 
-    /** Cancel is only offered while something is actually running. */
-    fun showCancel(busy: Boolean): Boolean = busy
+    /** Cancel is only offered while an active job is actually running. */
+    fun showCancel(activeJobs: Int): Boolean = activeJobs > 0
 
     fun showJobCard(statusText: String, progressVisible: Boolean): Boolean =
         statusText.isNotEmpty() || progressVisible

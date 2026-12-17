@@ -17,28 +17,38 @@ class MainCopyTest {
 
     @Test
     fun statePillSaysWhatIsActuallyTrue() {
-        assertEquals("ready", MainCopy.statePill(busy = false, queueCount = 0, waiting = 0, progressVisible = false))
-        assertEquals("working", MainCopy.statePill(busy = true, queueCount = 1, waiting = 0, progressVisible = false))
+        assertEquals("ready", MainCopy.statePill(activeJobs = 0, queueCount = 0, waiting = 0, progressVisible = false))
+        assertEquals("working", MainCopy.statePill(activeJobs = 1, queueCount = 1, waiting = 0, progressVisible = false))
         assertEquals(
             "working · 2 waiting",
-            MainCopy.statePill(busy = true, queueCount = 3, waiting = 2, progressVisible = false),
+            MainCopy.statePill(activeJobs = 1, queueCount = 3, waiting = 2, progressVisible = false),
         )
         assertEquals(
             "working · 2 waiting",
-            MainCopy.statePill(busy = false, queueCount = 3, waiting = 2, progressVisible = true),
+            MainCopy.statePill(activeJobs = 2, queueCount = 3, waiting = 2, progressVisible = true),
         )
         assertEquals(
             "3 in queue — tap Queue",
-            MainCopy.statePill(busy = false, queueCount = 3, waiting = 0, progressVisible = false),
+            MainCopy.statePill(activeJobs = 0, queueCount = 3, waiting = 0, progressVisible = false),
         )
     }
 
     @Test
     fun drainedQueueNeverClaimsWorking() {
         // The 2.6.0-era bug: an empty queue kept the "working" pill and a lit Cancel button.
-        val pill = MainCopy.statePill(busy = false, queueCount = 0, waiting = 0, progressVisible = false)
+        val pill = MainCopy.statePill(activeJobs = 0, queueCount = 0, waiting = 0, progressVisible = false)
         assertEquals("ready", pill)
-        assertFalse(MainCopy.showCancel(busy = false))
+        assertFalse(MainCopy.showCancel(activeJobs = 0))
+    }
+
+    @Test
+    fun failedRowsNeverShowWorkingOrLightCancel() {
+        // A queue full of failed rows still has queueCount > 0, but activeJobs is 0:
+        // the header must fall back to the count, and Cancel must stay dark.
+        val pill = MainCopy.statePill(activeJobs = 0, queueCount = 4, waiting = 0, progressVisible = false)
+        assertEquals("4 in queue — tap Queue", pill)
+        assertFalse(pill.contains("working"))
+        assertFalse(MainCopy.showCancel(activeJobs = 0))
     }
 
     @Test
@@ -51,8 +61,9 @@ class MainCopyTest {
 
     @Test
     fun cancelOnlyWhileBusy() {
-        assertTrue(MainCopy.showCancel(busy = true))
-        assertFalse(MainCopy.showCancel(busy = false))
+        assertTrue(MainCopy.showCancel(activeJobs = 1))
+        assertTrue(MainCopy.showCancel(activeJobs = 2))
+        assertFalse(MainCopy.showCancel(activeJobs = 0))
     }
 
     @Test

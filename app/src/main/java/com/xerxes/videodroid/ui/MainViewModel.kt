@@ -43,6 +43,8 @@ data class JobSettings(
 data class MainUiState(
     val busy: Boolean = false,
     val queueCount: Int = 0,
+    /** Jobs not failed and not paused — only these justify "working" and Cancel. */
+    val activeJobs: Int = 0,
     val waiting: Int = 0,
     val statusText: String = "",
     val progressVisible: Boolean = false,
@@ -99,28 +101,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
                 val q = DownloadQueue.size(getApplication())
-                val waiting = if (q > 0) DownloadQueue.waiting(getApplication()) else 0
+                val active = DownloadQueue.activeCount(getApplication())
+                val waiting = if (active > 0) DownloadQueue.waiting(getApplication()) else 0
                 val corrupt = DownloadQueue.consumeCorruptNotice()
-                Triple(q, waiting, corrupt)
+                QueueSnapshot(q, active, waiting, corrupt)
             }
-            val (q, waiting, corrupt) = snapshot
+            val q = snapshot.size
+            val active = snapshot.active
+            val waiting = snapshot.waiting
+            val corrupt = snapshot.corrupt
             _state.update {
                 when {
-                    corrupt != null -> it.copy(statusText = corrupt)
-                    q > 0 -> it.copy(
+                    corrupt != null -> it.copy(statusText = corrupt, queueCount = q, activeJobs = active)
+                    active > 0 -> it.copy(
                         busy = true,
                         queueCount = q,
+                        activeJobs = active,
                         waiting = waiting,
                         statusText = if (waiting > 0) "Queued ($waiting)\nWorking..." else "Working...",
                         progressVisible = false,
                     )
                     else -> it.copy(
-                        // An empty queue is the truth: the screen must not keep claiming
+                        // No live jobs is the truth: the screen must not keep claiming
                         // "Working..." with a lit "Cancel current" button after the queue has
-                        // drained or been cancelled. Only queue-derived lines are cleared —
-                        // a result or an error message stays readable.
+                        // drained, been cancelled, or only failed rows remain. The failed rows
+                        // stay visible on the Queue tab, so queueCount keeps the real total.
                         busy = false,
-                        queueCount = 0,
+                        queueCount = q,
+                        activeJobs = 0,
                         waiting = 0,
                         progressVisible = false,
                         progressIndeterminate = false,
@@ -179,6 +187,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 busy = true,
+                activeJobs = maxOf(it.activeJobs, 1),
                 resultUri = null,
                 lastFailUrl = url.ifEmpty { null },
                 openFailedVisible = false,
@@ -230,7 +239,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 audioOnly = saved.audioOnly,
                 exportOn = if (saved.audioOnly) false else saved.exportOn,
             )
-            val queued = withContext(Dispatchers.IO) {
+            val queuedAndActive = withContext(Dispatchers.IO) {
                 val already = DownloadQueue.size(ctx)
                 if (url.isNotEmpty()) {
                     runCatching { com.xerxes.videodroid.OpenPageActivity.storeJobUrl(ctx, url) }
@@ -245,12 +254,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                already
+                Pair(already, DownloadQueue.activeCount(ctx))
             }
+            val queued = queuedAndActive.first
+            val activeNow = queuedAndActive.second
             val host = SiteRules.host(url)
             _state.update {
                 it.copy(
                     queueCount = queued,
+                    activeJobs = activeNow,
                     statusText = when {
                         saved != null && host.isNotEmpty() && saved.quality != settings.quality ->
                             SiteRules.describe(host, saved)
@@ -305,6 +317,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     busy = added > 0,
                     queueCount = DownloadQueue.size(ctx),
+                    activeJobs = DownloadQueue.activeCount(ctx),
                     statusText = if (added == 0) {
                         "All ${links.size} links are already in the queue."
                     } else {
@@ -351,9 +364,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** DownloadService.Listener callback — job finished (ok / cancelled / failed). */
     fun onServiceFinished(result: FormatResult) {
         viewModelScope.launch {
-            val (remaining, waiting) = withContext(Dispatchers.IO) {
+            val (remaining, active, waiting) = withContext(Dispatchers.IO) {
                 val r = DownloadQueue.size(getApplication())
-                Pair(r, if (r > 0) DownloadQueue.waiting(getApplication()) else 0)
+                val a = DownloadQueue.activeCount(getApplication())
+                Triple(r, a, if (a > 0) DownloadQueue.waiting(getApplication()) else 0)
             }
             val prefix = if (remaining > 0) {
                 if (waiting > 0) "Queued ($waiting)\n" else ""
@@ -368,8 +382,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "Saved. Tap to open\n${result.uri}"
                     }
                     it.copy(
-                        busy = remaining > 0,
+                        busy = active > 0,
                         queueCount = remaining,
+                        activeJobs = active,
                         waiting = waiting,
                         resultUri = result.uri,
                         lastFailUrl = null,
@@ -382,8 +397,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     val cancelled = result.message.equals("Cancelled", ignoreCase = true)
                     it.copy(
-                        busy = remaining > 0,
+                        busy = active > 0,
                         queueCount = remaining,
+                        activeJobs = active,
                         waiting = waiting,
                         resultUri = null,
                         openFailedVisible = !cancelled && remaining == 0,
@@ -402,4 +418,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private val JOB_PCT_RE =
             Regex("""(?:Downloading|Converting(?: \([^)]+\))?|Trimming) (\d+)%""")
     }
+
+    private data class QueueSnapshot(
+        val size: Int,
+        val active: Int,
+        val waiting: Int,
+        val corrupt: String?,
+    )
 }

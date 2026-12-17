@@ -86,6 +86,11 @@ fun QueueScreen(
       )
       if (jobs.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+          if (failedCount > 0) {
+            TextButton(onClick = onClearFailed) {
+              Text(QueueCopy.clearFailedLabel(failedCount), color = tones.danger)
+            }
+          }
           TextButton(onClick = onPauseAll) { Text(QueueCopy.bulkPauseLabel(pausedCount)) }
           Box {
             TextButton(onClick = { menuOpen = true }) { Text("More") }
@@ -96,7 +101,7 @@ fun QueueScreen(
                   onClick = { menuOpen = false; onRetryFailed() },
                 )
                 DropdownMenuItem(
-                  text = { Text("Clear failed ($failedCount)") },
+                  text = { Text(QueueCopy.clearFailedLabel(failedCount)) },
                   onClick = { menuOpen = false; onClearFailed() },
                 )
               }

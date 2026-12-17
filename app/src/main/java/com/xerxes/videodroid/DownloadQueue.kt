@@ -325,6 +325,14 @@ object DownloadQueue {
 
     fun size(ctx: Context): Int = synchronized(lock) { loadLocked(ctx).size }
 
+    /**
+     * Jobs that are actually live: not failed and not paused. Failed rows stay in the
+     * file for the Queue screen, but they must never make the header claim "working".
+     */
+    fun activeCount(ctx: Context): Int = synchronized(lock) {
+        loadLocked(ctx).count { !it.failed && !it.paused }
+    }
+
     /** Items not yet claimed and not paused — what the UI shows as "queued". */
     fun waiting(ctx: Context): Int = synchronized(lock) {
         loadLocked(ctx).count { it.id !in claimed && !it.failed && !it.paused }

@@ -215,7 +215,7 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
         }
     }
 
-    fun jobIsRunning(): Boolean = vm.state.value.busy || DownloadQueue.size(this) > 0
+    fun jobIsRunning(): Boolean = vm.state.value.busy || DownloadQueue.activeCount(this) > 0
 
     fun showUpdateStatus(msg: String) {
         runOnUiThread {
@@ -619,7 +619,7 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
         clipboardOffer.value = link
     }
 
-    private fun queueBusy(): Boolean = vm.state.value.busy || DownloadQueue.size(this) > 0
+    private fun queueBusy(): Boolean = vm.state.value.busy || DownloadQueue.activeCount(this) > 0
 
     private fun openResult() {
         val uri = vm.state.value.resultUri ?: return

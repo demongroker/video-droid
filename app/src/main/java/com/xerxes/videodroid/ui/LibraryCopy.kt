@@ -29,6 +29,18 @@ object LibraryCopy {
     const val EMPTY_ACTION = "Go to Download"
     const val LOCKED_HINT = "Unlock to see your downloads"
     const val SEARCH_HINT = "Search downloads"
+    const val MISSING_LABEL = "File missing"
+
+    /** A row whose file is gone from disk. An unknown/blank path is never called missing. */
+    fun isMissing(path: String?, exists: Boolean): Boolean = !path.isNullOrBlank() && !exists
+
+    /** Size + duration badges; a stale row says "File missing" instead of "0 MB". */
+    fun badges(missing: Boolean, sizeText: String, durationText: String): String {
+        if (missing) return MISSING_LABEL
+        return listOf(sizeText, durationText)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
 
     /** The toggle offers the OTHER view: in list mode the button says "Grid". */
     fun viewToggleLabel(listMode: Boolean): String = if (listMode) "Grid" else "List"

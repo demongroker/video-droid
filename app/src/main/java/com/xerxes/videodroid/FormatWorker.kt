@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFprobeKit
@@ -508,7 +509,7 @@ object FormatWorker {
             JobDiag.noteUrl(url)
             val nameTitle = titleWithTweetId(url, title)
 
-            fun fileNameFor(ext: String): String = fileName(opts, ext, nameTitle, url)
+            fun fileNameFor(ext: String): String = fileName(opts, ext, nameTitle, url, context)
 
             val originalAspect = opts.aspect.equals("original", ignoreCase = true)
             // Export off, or Original + trim off: never re-encode.
@@ -1228,20 +1229,98 @@ object FormatWorker {
         }
     }
 
-    fun fileName(opts: FormatOptions, ext: String, title: String? = null, url: String = ""): String {
+    fun fileName(
+        opts: FormatOptions,
+        ext: String,
+        title: String? = null,
+        url: String = "",
+        context: Context? = null,
+    ): String {
         // OPT-VIDEODROID-006: identifiable + sortable. Kept INSIDE the existing
         // function so no call site changes and nothing else is rewritten.
         // For X/Twitter the title is "<account>_-_<post text>-[<status id>]": pull it
         // apart so account, post date and a short stable id lead the name instead of
         // a single word. Non-tweet titles keep exactly the old behaviour.
         val base = fileNameBase(opts, title, url)
-        val destDir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "VideoDroid",
-        )
         // Stage 5b: same title + date + quality must never overwrite. The second copy is
         // _2, the third _3, and so on; the timestamp is only a last resort past _99.
-        return numberedName(base, ext) { name -> File(destDir, name).exists() }
+        return numberedName(base, ext) { name -> downloadNameExists(context, name) }
+    }
+
+    /** Does [name] already exist in the configured (SAF tree) or default Downloads folder? */
+    private fun downloadNameExists(context: Context?, name: String): Boolean {
+        if (context != null) {
+            val tree = DownloadRoot.savedTreeUri(context)
+            if (tree != null) return treeHasFile(context, tree, name)
+        }
+        return File(DownloadRoot.defaultDir(), name).exists()
+    }
+
+    /** True when a child document with this display name already exists in the tree. */
+    private fun treeHasFile(context: Context, treeUri: Uri, name: String): Boolean {
+        val names = treeFileNames(context, treeUri)
+        return names.any { it == name }
+    }
+
+    /** Display names of the files directly inside the granted SAF tree root. */
+    private fun treeFileNames(context: Context, treeUri: Uri): List<String> {
+        val out = ArrayList<String>()
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        runCatching {
+            context.contentResolver.query(
+                DownloadRoot.treeChildrenUri(treeUri),
+                projection,
+                null,
+                null,
+                null,
+            )?.use { c ->
+                val col = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (col >= 0) {
+                    while (c.moveToNext()) {
+                        c.getString(col)?.let { out.add(it) }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /** Find a saved file inside the granted SAF tree, matching the old name/LIKE rules. */
+    private fun findInTree(
+        context: Context,
+        treeUri: Uri,
+        pattern: String,
+        exactMatch: Boolean,
+    ): Uri? {
+        val names = treeFileNames(context, treeUri)
+        val match: String? = if (exactMatch) {
+            names.firstOrNull { it == pattern }
+        } else {
+            val needle = "_" + pattern.trim('%').trim('\\', '_') + "_"
+            names.firstOrNull { it.contains(needle) }
+        }
+        val name = match ?: return null
+        val resolver = context.contentResolver
+        return runCatching {
+            val parent = DownloadRoot.treeChildrenUri(treeUri)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            )
+            resolver.query(parent, projection, null, null, null)?.use { c ->
+                val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                while (c.moveToNext()) {
+                    if (nameCol >= 0 && c.getString(nameCol) == name && idCol >= 0) {
+                        return@use DocumentsContract.buildDocumentUriUsingTree(
+                            treeUri,
+                            c.getString(idCol),
+                        )
+                    }
+                }
+                null
+            }
+        }.getOrNull()
     }
 
     /** Make the name carry the tweet id even when the fallback path returned only bare text. */
@@ -1296,6 +1375,10 @@ object FormatWorker {
         pattern: String,
         exactMatch: Boolean = false,
     ): Uri? {
+        // A chosen SAF folder is the whole library root: look there, never in the default one.
+        DownloadRoot.savedTreeUri(context)?.let { tree ->
+            return findInTree(context, tree, pattern, exactMatch)
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
             val op = if (exactMatch) "=" else "LIKE ? ESCAPE '\\'"
@@ -1334,6 +1417,9 @@ object FormatWorker {
     }
 
     fun saveToDownloads(context: Context, file: File, name: String, mime: String = "video/mp4"): Uri? {
+        DownloadRoot.savedTreeUri(context)?.let { tree ->
+            saveToTree(context, tree, file, name, mime)?.let { return it }
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -1359,6 +1445,37 @@ object FormatWorker {
             val dest = File(dir, name)
             file.inputStream().use { ins -> dest.outputStream().use { it.copyFrom(ins) } }
             return Uri.fromFile(dest)
+        }
+    }
+
+    /** Write [file] as [name] directly inside the granted SAF tree folder. */
+    private fun saveToTree(
+        context: Context,
+        treeUri: Uri,
+        file: File,
+        name: String,
+        mime: String,
+    ): Uri? {
+        val resolver = context.contentResolver
+        return try {
+            val uri = DocumentsContract.createDocument(
+                resolver,
+                DownloadRoot.treeDocumentUri(treeUri),
+                mime,
+                name,
+            ) ?: return null
+            var ok = false
+            resolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                ok = true
+            }
+            if (!ok) {
+                runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+                return null
+            }
+            uri
+        } catch (_: Throwable) {
+            null
         }
     }
 

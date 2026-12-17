@@ -3,6 +3,7 @@ package com.xerxes.videodroid
 import com.xerxes.videodroid.ui.LibraryCopy
 import com.xerxes.videodroid.ui.LibrarySort
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -121,5 +122,35 @@ class LibraryCopyTest {
     @Test
     fun noMatchTitleQuotesTheQuery() {
         assertEquals("No downloads match “cats”", LibraryCopy.noMatchTitle(" cats "))
+    }
+
+    // ---- stale rows -------------------------------------------------------------------
+
+    @Test
+    fun missingOnlyWhenPathIsKnownAndFileIsGone() {
+        assertTrue(LibraryCopy.isMissing("/storage/emulated/0/Download/VideoDroid/a.mp4", exists = false))
+        assertFalse(LibraryCopy.isMissing("/storage/emulated/0/Download/VideoDroid/a.mp4", exists = true))
+        // No path to stat (older provider) must not mark a healthy row as missing.
+        assertFalse(LibraryCopy.isMissing(null, exists = false))
+        assertFalse(LibraryCopy.isMissing("", exists = false))
+    }
+
+    @Test
+    fun missingRowShowsFileMissingInsteadOfSize() {
+        assertEquals(
+            "File missing",
+            LibraryCopy.badges(missing = true, sizeText = "0 MB", durationText = ""),
+        )
+        assertEquals(
+            "File missing",
+            LibraryCopy.badges(missing = true, sizeText = "425 MB", durationText = "1:15"),
+        )
+    }
+
+    @Test
+    fun presentRowKeepsSizeAndDurationBadges() {
+        assertEquals("425 MB · 1:15", LibraryCopy.badges(missing = false, sizeText = "425 MB", durationText = "1:15"))
+        assertEquals("425 MB", LibraryCopy.badges(missing = false, sizeText = "425 MB", durationText = ""))
+        assertEquals("", LibraryCopy.badges(missing = false, sizeText = "", durationText = ""))
     }
 }

@@ -116,6 +116,12 @@ class QueueCopyTest {
     }
 
     @Test
+    fun clearFailedLabelCarriesTheCount() {
+        assertEquals("Clear failed (1)", QueueCopy.clearFailedLabel(1))
+        assertEquals("Clear failed (4)", QueueCopy.clearFailedLabel(4))
+    }
+
+    @Test
     fun titleFallsBackToUrlAndTrims() {
         assertEquals("https://x/v", QueueCopy.title("", "https://x/v"))
         assertEquals("Name", QueueCopy.title("  Name  ", "https://x/v"))

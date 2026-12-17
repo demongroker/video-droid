@@ -68,4 +68,7 @@ object QueueCopy {
 
   fun bulkPauseLabel(pausedCount: Int): String =
     if (pausedCount > 0) "Resume all ($pausedCount)" else "Pause all"
+
+  /** Visible Clear failed chip next to Pause all; same wording as the More menu entry. */
+  fun clearFailedLabel(failedCount: Int): String = "Clear failed ($failedCount)"
 }

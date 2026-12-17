@@ -56,6 +56,8 @@ class SettingsActivity : AppCompatActivity() {
             finish()
         }
         findViewById<Button>(R.id.myLastButton).setOnClickListener { copyLastLink() }
+        findViewById<Button>(R.id.downloadsFolderButton).setOnClickListener { pickDownloadsFolder() }
+        refreshDownloadsRow()
         findViewById<Button>(R.id.recommendedButton).setOnClickListener { applyRecommended() }
         findViewById<Button>(R.id.checkUpdateButton).setOnClickListener {
             UpdateChecker.check(this, installedVersion(), userInitiated = true)
@@ -235,6 +237,39 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // ---- sources -------------------------------------------------------------------
+
+    private val folderPicker =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            val tree = result.data?.data
+            if (result.resultCode == RESULT_OK && tree != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        tree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                }
+                DownloadRoot.setTreeUri(this, tree)
+                refreshDownloadsRow()
+                toast("Downloads folder: ${DownloadRoot.folderLabel(this)}")
+            }
+        }
+
+    private fun refreshDownloadsRow() {
+        val btn = findViewById<Button>(R.id.downloadsFolderButton) ?: return
+        btn.text = "Downloads folder: ${DownloadRoot.folderLabel(this)}"
+    }
+
+    private fun pickDownloadsFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        runCatching { folderPicker.launch(intent) }
+            .onFailure { toast("No folder picker available on this device") }
+    }
 
     private fun copyLastLink() {
         val url = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LAST_JOB_URL, "") ?: ""

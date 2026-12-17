@@ -99,7 +99,7 @@ fun MainScreen(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    MainCopy.statePill(ui.busy, ui.queueCount, ui.waiting, ui.progressVisible),
+                    MainCopy.statePill(ui.activeJobs, ui.queueCount, ui.waiting, ui.progressVisible),
                     style = MaterialTheme.typography.bodySmall,
                     color = tones.muted,
                 )
@@ -233,7 +233,7 @@ fun MainScreen(
                 Text("Preview before downloading", color = tones.muted)
             }
         }
-        if (MainCopy.showCancel(ui.busy)) {
+        if (MainCopy.showCancel(ui.activeJobs)) {
             TextButton(
                 onClick = onCancel,
                 modifier = Modifier.fillMaxWidth().height(44.dp),

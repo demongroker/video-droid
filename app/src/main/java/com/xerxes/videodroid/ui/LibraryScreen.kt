@@ -54,8 +54,11 @@ data class LibraryItem(
     val size: Long,
     val durationMs: Long,
     val dateAdded: Long,
+    /** True when the row's file no longer exists on disk (stale MediaStore row). */
+    val missing: Boolean = false,
 ) {
-    val id: Long get() = uri.lastPathSegment?.toLongOrNull() ?: -1L
+    val id: Long
+        get() = uri.lastPathSegment?.toLongOrNull() ?: uri.toString().hashCode().toLong()
 }
 
 /**
@@ -379,6 +382,8 @@ private fun LibraryRow(
 
 /** Size + duration badges, using the tested formatter (0 → omitted, never "0 MB"). */
 private fun badges(item: LibraryItem): String =
-    listOf(LibraryFormat.size(item.size), LibraryFormat.duration(item.durationMs))
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
+    LibraryCopy.badges(
+        missing = item.missing,
+        sizeText = LibraryFormat.size(item.size),
+        durationText = LibraryFormat.duration(item.durationMs),
+    )

@@ -32,6 +32,7 @@ import com.xerxes.videodroid.ui.theme.VideoDroidTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Finished downloads: thumbnail grid/list with a storage bar, sort, duration/size badges,
@@ -498,6 +499,8 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun loadItems(): List<LibraryItem> {
+        // A chosen SAF folder is the library root now: list its video documents directly.
+        DownloadRoot.savedTreeUri(this)?.let { tree -> return loadTreeItems(tree) }
         val out = ArrayList<LibraryItem>()
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -510,6 +513,7 @@ class LibraryActivity : AppCompatActivity() {
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DURATION,
             MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.DATA,
         )
         // Quarantined copies live in a subfolder and must not show up here.
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -533,8 +537,14 @@ class LibraryActivity : AppCompatActivity() {
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 val durCol = c.getColumnIndex(MediaStore.MediaColumns.DURATION)
                 val dateCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
                 while (c.moveToNext()) {
                     val uri = ContentUris.withAppendedId(collection, c.getLong(idCol))
+                    // Stale rows keep their MediaStore entry after the file is gone. Stat the
+                    // real path here (already off the main thread) so the row can say
+                    // "File missing" instead of pretending it is a 0 MB download.
+                    val path = if (dataCol >= 0) c.getString(dataCol) else null
+                    val exists = !path.isNullOrBlank() && File(path).isFile
                     out.add(
                         LibraryItem(
                             uri = uri,
@@ -542,6 +552,7 @@ class LibraryActivity : AppCompatActivity() {
                             size = c.getLong(sizeCol),
                             durationMs = if (durCol >= 0) c.getLong(durCol) else 0L,
                             dateAdded = if (dateCol >= 0) c.getLong(dateCol) else 0L,
+                            missing = LibraryCopy.isMissing(path, exists),
                         ),
                     )
                 }
@@ -549,6 +560,63 @@ class LibraryActivity : AppCompatActivity() {
         }
         return out
     }
+
+    /** List video documents directly inside the granted SAF tree (configured Downloads folder). */
+    private fun loadTreeItems(treeUri: Uri): List<LibraryItem> {
+        val out = ArrayList<LibraryItem>()
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        runCatching {
+            contentResolver.query(
+                DownloadRoot.treeChildrenUri(treeUri),
+                projection,
+                null,
+                null,
+                null,
+            )?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val dateCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (c.moveToNext()) {
+                    val mime = if (mimeCol >= 0) c.getString(mimeCol).orEmpty() else ""
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    if (mime.isNotEmpty() && !mime.startsWith("video/")) continue
+                    val docId = c.getString(idCol) ?: continue
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    val modified = if (dateCol >= 0) c.getLong(dateCol) else 0L
+                    out.add(
+                        LibraryItem(
+                            uri = docUri,
+                            name = c.getString(nameCol) ?: "video",
+                            size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L,
+                            durationMs = probeDuration(docUri),
+                            dateAdded = modified / 1000L,
+                        ),
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    /** Best-effort duration (ms) for a SAF document URI; 0 when the provider cannot read it. */
+    private fun probeDuration(uri: Uri): Long = runCatching {
+        val mmr = android.media.MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(this, uri)
+            mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+        } finally {
+            runCatching { mmr.release() }
+        }
+    }.getOrDefault(0L)
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
