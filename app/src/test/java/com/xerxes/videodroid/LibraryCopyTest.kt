@@ -153,4 +153,25 @@ class LibraryCopyTest {
         assertEquals("425 MB", LibraryCopy.badges(missing = false, sizeText = "425 MB", durationText = ""))
         assertEquals("", LibraryCopy.badges(missing = false, sizeText = "", durationText = ""))
     }
+
+    @Test
+    fun libraryRowsComeOnlyFromTheExactDownloadRoot() {
+        // MediaStore stores the trailing slash; both forms of the root itself are in-scope.
+        assertTrue(LibraryCopy.isRootRelativePath("Download/VideoDroid/"))
+        assertTrue(LibraryCopy.isRootRelativePath("Download/VideoDroid"))
+        // Subfolders and any other folder whose name merely contains VideoDroid must not leak in.
+        assertFalse(LibraryCopy.isRootRelativePath("Download/VideoDroid/duplicates/"))
+        assertFalse(LibraryCopy.isRootRelativePath("Download/VideoDroid/sub/"))
+        assertFalse(LibraryCopy.isRootRelativePath("Download/MyVideoDroid/"))
+        assertFalse(LibraryCopy.isRootRelativePath("Download/Stash/Films/VideoDroid/"))
+        assertFalse(LibraryCopy.isRootRelativePath("Download/"))
+        assertFalse(LibraryCopy.isRootRelativePath(null))
+        assertFalse(LibraryCopy.isRootRelativePath(""))
+
+        assertTrue(LibraryCopy.isRootDataPath("/storage/emulated/0/Download/VideoDroid/a.mp4"))
+        assertFalse(LibraryCopy.isRootDataPath("/storage/emulated/0/Download/VideoDroid/duplicates/a.mp4"))
+        assertFalse(LibraryCopy.isRootDataPath("/storage/emulated/0/Download/MyVideoDroid/a.mp4"))
+        assertFalse(LibraryCopy.isRootDataPath("/storage/emulated/0/Download/VideoDroid2/a.mp4"))
+        assertFalse(LibraryCopy.isRootDataPath(null))
+    }
 }

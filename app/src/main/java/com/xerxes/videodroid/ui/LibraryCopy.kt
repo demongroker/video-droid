@@ -34,6 +34,28 @@ object LibraryCopy {
     /** A row whose file is gone from disk. An unknown/blank path is never called missing. */
     fun isMissing(path: String?, exists: Boolean): Boolean = !path.isNullOrBlank() && !exists
 
+    const val ROOT_RELATIVE = "Download/VideoDroid"
+
+    /**
+     * True only for a row that lives DIRECTLY in Downloads/VideoDroid.
+     *
+     * MediaStore's RELATIVE_PATH carries a trailing slash ("Download/VideoDroid/"). Exact
+     * equality after trimming is deliberate: the old `LIKE '%VideoDroid%'` also matched
+     * subfolders (…/VideoDroid/duplicates) and any unrelated folder whose name happened to
+     * contain "VideoDroid", which is how a stray PNG showed up in the Library.
+     */
+    fun isRootRelativePath(relative: String?): Boolean {
+        if (relative.isNullOrBlank()) return false
+        return relative.trim().trim('/').equals(ROOT_RELATIVE, ignoreCase = true)
+    }
+
+    /** Pre-Android-10 equivalent on the absolute DATA column: the parent dir must be exactly the root. */
+    fun isRootDataPath(data: String?): Boolean {
+        if (data.isNullOrBlank()) return false
+        val parent = data.substringBeforeLast('/', "").trimEnd('/')
+        return parent.endsWith("/$ROOT_RELATIVE", ignoreCase = true)
+    }
+
     /** Size + duration badges; a stale row says "File missing" instead of "0 MB". */
     fun badges(missing: Boolean, sizeText: String, durationText: String): String {
         if (missing) return MISSING_LABEL

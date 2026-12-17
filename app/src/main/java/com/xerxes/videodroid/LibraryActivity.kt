@@ -287,18 +287,21 @@ class LibraryActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val results = withContext(Dispatchers.IO) {
-                targets.map { it to copyThenRemove(treeUri, it) }
+                targets.map { it to moveOne(treeUri, it) }
             }
             runCatching { progress.dismiss() }
             moving = false
             clearSelection()
             reload()
-            val ok = results.count { it.second }
+            val ok = results.count { it.second.isEmpty() }
             val bad = results.size - ok
+            val reason = results.firstOrNull { it.second.isNotEmpty() }?.second.orEmpty()
             toast(
                 when {
                     bad == 0 -> "Moved $ok file${if (ok == 1) "" else "s"}"
+                    ok == 0 && reason.isNotEmpty() -> "Could not move: $reason"
                     ok == 0 -> "Could not move anything — originals untouched"
+                    reason.isNotEmpty() -> "Moved $ok, $bad failed — $reason"
                     else -> "Moved $ok, kept $bad (copy not verified)"
                 },
             )
@@ -335,12 +338,98 @@ class LibraryActivity : AppCompatActivity() {
                 toast("Copy did not match the original — nothing was moved")
                 return false
             }
-            // Verified by hash. Only now touch the original.
-            runCatching { resolver.delete(item.uri, null, null) }
+            // Verified by hash. Only now touch the original — and if the original cannot be
+            // removed, undo the copy instead of leaving a silent duplicate behind.
+            val removed = if (isTreeBacked(item.uri)) {
+                runCatching { DocumentsContract.deleteDocument(resolver, item.uri) }.getOrDefault(false)
+            } else {
+                runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
+            }
+            if (!removed) {
+                runCatching { DocumentsContract.deleteDocument(resolver, dest) }
+                return false
+            }
             true
         } catch (t: Throwable) {
             false
         }
+    }
+
+    /** True when this row is a SAF document under the chosen folder, not a MediaStore row. */
+    private fun isTreeBacked(uri: Uri): Boolean =
+        DownloadRoot.savedTreeUri(this) != null && DocumentsContract.isDocumentUri(this, uri)
+
+    /** Parent document of a SAF document URI, derived from its document id ("primary:a/b/c"). */
+    private fun parentDocumentUriOf(docUri: Uri): Uri? {
+        val docId = runCatching { DocumentsContract.getDocumentId(docUri) }.getOrNull() ?: return null
+        val parentId = docId.substringBeforeLast('/', "")
+        if (parentId.isEmpty() || parentId == docId) return null
+        return DocumentsContract.buildDocumentUriUsingTree(docUri, parentId)
+    }
+
+    /** The "duplicates" subfolder inside a granted tree, created on first use. */
+    private fun ensureDuplicatesDir(treeUri: Uri): Uri? {
+        val rootDoc = DocumentsContract.buildDocumentUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri),
+        )
+        val children = DownloadRoot.treeChildrenUri(treeUri)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        runCatching {
+            contentResolver.query(children, projection, null, null, null)?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (c.moveToNext()) {
+                    val isDir = c.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR
+                    if (isDir && c.getString(nameCol) == DUPLICATES_DIR_NAME) {
+                        return DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(idCol))
+                    }
+                }
+            }
+        }
+        return runCatching {
+            DocumentsContract.createDocument(
+                contentResolver,
+                rootDoc,
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                DUPLICATES_DIR_NAME,
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * Move one SAF document into [destTree] with DocumentsContract.moveDocument — the provider
+     * relocates the file itself. Returns "" on success, else the reason to show. Falls back to
+     * copy+hash+delete only when the platform refuses a direct move (different provider), and
+     * never leaves a copy behind on failure.
+     */
+    private fun moveTreeDocument(item: LibraryItem, destTree: Uri): String {
+        val destParent = DocumentsContract.buildDocumentUriUsingTree(
+            destTree,
+            DocumentsContract.getTreeDocumentId(destTree),
+        )
+        val sourceParent = parentDocumentUriOf(item.uri)
+            ?: return "cannot resolve the source folder"
+        return try {
+            val moved = DocumentsContract.moveDocument(contentResolver, item.uri, sourceParent, destParent)
+            if (moved == null) "the provider refused the move" else ""
+        } catch (se: SecurityException) {
+            "not permitted to move in the chosen folder"
+        } catch (t: Throwable) {
+            if (copyThenRemove(destTree, item)) "" else "copy failed"
+        }
+    }
+
+    /** Move a row into the picked folder; "" on success, else a short reason. */
+    private fun moveOne(destTree: Uri, item: LibraryItem): String = when {
+        isTreeBacked(item.uri) -> moveTreeDocument(item, destTree)
+        copyThenRemove(destTree, item) -> ""
+        else -> "copy not verified"
     }
 
     // ---- delete -------------------------------------------------------------------
@@ -361,7 +450,31 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun deleteItems(targets: List<LibraryItem>) {
-        val uris = targets.map { it.uri }
+        // SAF rows go straight to DocumentsContract.deleteDocument; MediaStore rows keep the
+        // system consent flow. Mixing the two in one createDeleteRequest silently did nothing
+        // for the SAF rows.
+        val treeTargets = targets.filter { isTreeBacked(it.uri) }
+        val mediaTargets = targets.filterNot { isTreeBacked(it.uri) }
+        if (treeTargets.isNotEmpty()) {
+            var deleted = 0
+            var refused = 0
+            treeTargets.forEach { t ->
+                val ok = runCatching { DocumentsContract.deleteDocument(contentResolver, t.uri) }
+                    .getOrDefault(false)
+                if (ok) deleted++ else refused++
+            }
+            when {
+                refused == 0 -> toast("Deleted $deleted file${if (deleted == 1) "" else "s"}")
+                deleted == 0 -> toast("Not permitted to delete in the chosen folder — re-pick the folder in Settings")
+                else -> toast("Deleted $deleted, not permitted to delete $refused")
+            }
+            if (mediaTargets.isEmpty()) {
+                clearSelection()
+                reload()
+                return
+            }
+        }
+        val uris = mediaTargets.map { it.uri }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // The system shows its own confirmation for media deletes; two gates, not one.
             runCatching {
@@ -454,7 +567,9 @@ class LibraryActivity : AppCompatActivity() {
         progress.show().also { d -> SecureScreen.secure(d) }
 
         lifecycleScope.launch {
-            val movedTo = withContext(Dispatchers.IO) { moveExtras(extras) }
+            val byId = items.value.associateBy { it.id.toString() }
+            val targets = extras.mapNotNull { byId[it.id] }
+            val movedTo = withContext(Dispatchers.IO) { moveExtras(targets) }
             runCatching { progress.dismiss() }
             moving = false
             reload()
@@ -470,12 +585,30 @@ class LibraryActivity : AppCompatActivity() {
         }
     }
 
-    private fun moveExtras(extras: List<DuplicateScan.Entry>): Pair<Int, Int> {
+    private fun moveExtras(targets: List<LibraryItem>): Pair<Int, Int> {
         var moved = 0
         var failed = 0
-        for (e in extras) {
-            val rawId = e.id.toLongOrNull() ?: continue
-            val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, rawId)
+        val tree = DownloadRoot.savedTreeUri(this)
+        if (tree != null) {
+            // Tree-backed library: quarantine with DocumentsContract.moveDocument into the
+            // "duplicates" folder inside the granted tree. The MediaStore RELATIVE_PATH
+            // update does nothing for SAF rows.
+            val destDir = ensureDuplicatesDir(tree) ?: return 0 to targets.size
+            for (t in targets) {
+                val sourceParent = parentDocumentUriOf(t.uri)
+                val ok = if (sourceParent == null) {
+                    false
+                } else {
+                    runCatching {
+                        DocumentsContract.moveDocument(contentResolver, t.uri, sourceParent, destDir) != null
+                    }.getOrDefault(false)
+                }
+                if (ok) moved++ else failed++
+            }
+            return moved to failed
+        }
+        for (t in targets) {
+            val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, t.id)
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, DUPLICATES_RELATIVE_PATH)
             }
@@ -514,15 +647,22 @@ class LibraryActivity : AppCompatActivity() {
             MediaStore.MediaColumns.DURATION,
             MediaStore.MediaColumns.DATE_ADDED,
             MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.RELATIVE_PATH,
         )
-        // Quarantined copies live in a subfolder and must not show up here.
+        // Exact root only: rows that live directly in Downloads/VideoDroid. A substring LIKE
+        // also matched subfolders and any folder whose name contained "VideoDroid".
+        val rootNoSlash = LibraryCopy.ROOT_RELATIVE
+        val rootWithSlash = "$rootNoSlash/"
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND " +
-                "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE ?"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
         } else {
-            "${MediaStore.MediaColumns.DATA} LIKE ? AND ${MediaStore.MediaColumns.DATA} NOT LIKE ?"
+            "${MediaStore.MediaColumns.DATA} LIKE ?"
         }
-        val args = arrayOf("%VideoDroid%", "%duplicates%")
+        val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            arrayOf(rootWithSlash, rootNoSlash)
+        } else {
+            arrayOf("%/$rootNoSlash/%")
+        }
 
         runCatching {
             contentResolver.query(
@@ -538,12 +678,20 @@ class LibraryActivity : AppCompatActivity() {
                 val durCol = c.getColumnIndex(MediaStore.MediaColumns.DURATION)
                 val dateCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
                 val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val relCol = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                 while (c.moveToNext()) {
                     val uri = ContentUris.withAppendedId(collection, c.getLong(idCol))
                     // Stale rows keep their MediaStore entry after the file is gone. Stat the
                     // real path here (already off the main thread) so the row can say
                     // "File missing" instead of pretending it is a 0 MB download.
                     val path = if (dataCol >= 0) c.getString(dataCol) else null
+                    // Belt and braces: on pre-Q the LIKE can still match deeper folders.
+                    val inRoot = if (relCol >= 0) {
+                        LibraryCopy.isRootRelativePath(c.getString(relCol))
+                    } else {
+                        LibraryCopy.isRootDataPath(path)
+                    }
+                    if (!inRoot) continue
                     val exists = !path.isNullOrBlank() && File(path).isFile
                     out.add(
                         LibraryItem(
@@ -622,6 +770,7 @@ class LibraryActivity : AppCompatActivity() {
 
     private companion object {
         const val DUPLICATES_RELATIVE_PATH = "Download/VideoDroid/duplicates"
+        const val DUPLICATES_DIR_NAME = "duplicates"
         const val PREFS = "videodroid"
         const val KEY_SORT = "lib_sort"
         const val KEY_LIST_MODE = "lib_list_mode"

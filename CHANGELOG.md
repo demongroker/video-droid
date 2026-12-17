@@ -1,3 +1,13 @@
+## 3.3.4 (versionCode 137)
+
+- Library rows now come from the exact Downloads/VideoDroid folder only — the old
+  `LIKE '%VideoDroid%'` filter also matched subfolders and any folder whose name merely
+  contained "VideoDroid", which let stray files show up as Library rows.
+- SAF (chosen folder) files: **move** uses `DocumentsContract.moveDocument` and **delete** uses
+  `DocumentsContract.deleteDocument`; the legacy Downloads path keeps MediaStore. A move that
+  cannot remove the original now undoes its copy and says why instead of leaving a silent copy.
+- Duplicate quarantine works in the chosen folder too (moves into its `duplicates` subfolder).
+
 ## 3.3.3 (versionCode 136)
 
 State-truth fixes:
