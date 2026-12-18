@@ -1,3 +1,11 @@
+## 3.3.5 (versionCode 138)
+
+- The untyped http/https VIEW filter is now limited to media file paths
+  (`*.mp4`, `*.mkv`, `*.avi`, `*.m3u8`, audio extensions, …). Quetta's
+  "Download with External Downloader" sheet drops any app that also handles
+  ordinary web-page URLs as a browser; VideoDroid now matches the video/audio
+  probes without matching the browser probe (P-150).
+
 ## 3.3.4 (versionCode 137)
 
 - Library rows now come from the exact Downloads/VideoDroid folder only — the old
