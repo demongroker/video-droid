@@ -1,3 +1,10 @@
+## 3.3.6 (versionCode 139)
+
+- Fix 3.3.5: Android only evaluates `pathPattern` when the same intent-filter declares
+  an authority, so the untyped http/https filter stayed wide (and Quetta still treated
+  VideoDroid as a browser handler). Each data element now carries scheme + `host="*"` +
+  pathPattern together, so only media-file URLs match (P-150).
+
 ## 3.3.5 (versionCode 138)
 
 - The untyped http/https VIEW filter is now limited to media file paths
