@@ -52,7 +52,7 @@ class QuickShareActivity : Activity() {
     /** The same snapshot MainActivity's launchJob() builds, read straight from prefs. */
     private fun savedDefaults(): JobSettings {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val quality = prefs.getString(KEY_QUALITY, "1080p") ?: "1080p"
+        val quality = com.xerxes.videodroid.ui.MainCopy.normalizeQuality(prefs.getString(KEY_QUALITY, "1080p"))
         val exportOn = prefs.getBoolean(KEY_EXPORT_ON, true)
         val mode = prefs.getString(KEY_ASPECT_MODE, "Original") ?: "Original"
         val ratio = prefs.getString(KEY_ASPECT_RATIO, "Portrait 9:16") ?: "Portrait 9:16"

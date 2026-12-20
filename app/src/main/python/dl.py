@@ -470,8 +470,8 @@ def _pick_twitter_mp4(media_item, quality):
     if not variants:
         return None
     variants.sort()
-    cap = {"480p": 950000, "720p": 2200000, "1080p": 5000000}.get(quality)
-    if quality == "best" or cap is None:
+    cap = {"720p": 2200000, "1080p": 5000000}.get(quality)
+    if quality in ("best", "Source") or cap is None:
         return variants[-1][1]
     chosen = variants[0][1]
     for br, u in variants:
@@ -625,7 +625,12 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
         # Export ON: H.264-REQUIRED, no any-codec fallback. The phone's ffmpeg
         # build cannot decode HEVC at all (rc=69 invalid data even in software),
         # so never download HEVC here — fail fast instead (1.6.25).
-        fmt = "bv*[vcodec^=avc1][height<=1080]+ba/bv*[vcodec^=avc1][height<=1080]"
+        # Source: keep the H.264 requirement for the on-device encode but drop the
+        # 1080 cap — the user explicitly asked for the original resolution.
+        if quality == "Source":
+            fmt = "bv*[vcodec^=avc1]+ba/bv*[vcodec^=avc1]"
+        else:
+            fmt = "bv*[vcodec^=avc1][height<=1080]+ba/bv*[vcodec^=avc1][height<=1080]"
     else:
         # Export OFF: presets unchanged, may grab HEVC (no convert needed).
         fmt = {
@@ -633,8 +638,9 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
             "4K": "bv*[height<=2160]+ba/b",
             "1080p": "bv*[height<=1080]+ba/b[height<=1080]/bv*[height<=1080]/b",
             "720p": "bv*[height<=720]+ba/b[height<=720]/bv*[height<=720]/b",
-            "480p": "bv*[height<=480]+ba/b[height<=480]/bv*[height<=480]/b",
-        }.get(quality, "bv*[height<=1080]+ba/b[height<=1080]/bv*[height<=1080]/b")
+            "Source": "bv*+ba/b",
+        }.get("Source" if quality == "480p" else quality,
+              "bv*[height<=1080]+ba/b[height<=1080]/bv*[height<=1080]/b")
 
     global _progress_cb, _last_status, _last_pct, _last_t
     _progress_cb = progress
@@ -861,6 +867,8 @@ def probe(url, quality="1080p", cookiefile=None):
         m = re.search(r"(\d{3,4})", str(quality or ""))
         if m:
             want = int(m.group(1))
+        elif str(quality or "").lower() in ("source", "best", "4k"):
+            want = 100000  # Source: no height cap
     except (TypeError, ValueError):
         want = 1080
 

@@ -47,7 +47,7 @@ class ShareSheetFragment : BottomSheetDialogFragment() {
             when (saved) {
                 "4K" -> R.id.shareQ4k
                 "720p" -> R.id.shareQ720
-                "480p" -> R.id.shareQ480
+                "Source", "480p" -> R.id.shareQSource
                 else -> R.id.shareQ1080
             },
         )
@@ -58,7 +58,7 @@ class ShareSheetFragment : BottomSheetDialogFragment() {
             val quality = when (group.checkedButtonId) {
                 R.id.shareQ4k -> "4K"
                 R.id.shareQ720 -> "720p"
-                R.id.shareQ480 -> "480p"
+                R.id.shareQSource -> "Source"
                 else -> "1080p"
             }
             listener?.onShareConfirmed(url, quality, export.isChecked)

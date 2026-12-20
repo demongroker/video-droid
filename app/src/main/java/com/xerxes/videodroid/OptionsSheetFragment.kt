@@ -33,7 +33,7 @@ class OptionsSheetFragment : BottomSheetDialogFragment() {
 
     companion object {
         const val TAG = "OptionsSheet"
-        val QUALITIES = arrayOf("4K", "1080p", "720p", "480p")
+        val QUALITIES = arrayOf("4K", "1080p", "720p", "Source")
         val MODES = arrayOf("Original", "Fill", "Fit")
         val RATIOS = arrayOf(
             "Landscape 16:9", "Landscape 4:3", "Landscape 21:9",
@@ -167,7 +167,7 @@ class OptionsSheetFragment : BottomSheetDialogFragment() {
     private fun qualityChipId(q: String): Int = when (q) {
         "4K" -> R.id.optQ4k
         "720p" -> R.id.optQ720
-        "480p" -> R.id.optQ480
+        "Source", "480p" -> R.id.optQSource
         else -> R.id.optQ1080
     }
 

@@ -1,3 +1,26 @@
+## 3.3.7 (versionCode 140)
+
+- Quality chip "480p" is replaced by **Source**: yt-dlp `bv*+ba/b` with no height or
+  codec cap, saved with a `_Source` filename tag. With Re-encode on device enabled,
+  Source keeps the H.264 requirement (phone ffmpeg cannot decode HEVC) but no longer
+  caps at 1080p. Saved 480p settings open on the Source chip; duplicate scan
+  recognises `_source_` in names (N-153).
+
+## 3.3.6 (versionCode 139)
+
+- Fix 3.3.5: Android only evaluates `pathPattern` when the same intent-filter declares
+  an authority, so the untyped http/https filter stayed wide (and Quetta still treated
+  VideoDroid as a browser handler). Each data element now carries scheme + `host="*"` +
+  pathPattern together, so only media-file URLs match (P-150).
+
+## 3.3.5 (versionCode 138)
+
+- The untyped http/https VIEW filter is now limited to media file paths
+  (`*.mp4`, `*.mkv`, `*.avi`, `*.m3u8`, audio extensions, …). Quetta's
+  "Download with External Downloader" sheet drops any app that also handles
+  ordinary web-page URLs as a browser; VideoDroid now matches the video/audio
+  probes without matching the browser probe (P-150).
+
 ## 3.3.4 (versionCode 137)
 
 - Library rows now come from the exact Downloads/VideoDroid folder only — the old

@@ -134,7 +134,10 @@ class MainCopyTest {
 
     @Test
     fun qualityAndModeOptionsAreStable() {
-        assertEquals(listOf("4K", "1080p", "720p", "480p"), MainCopy.QUALITIES)
+        assertEquals(listOf("4K", "1080p", "720p", "Source"), MainCopy.QUALITIES)
+        assertEquals("Source", MainCopy.normalizeQuality("480p"))
+        assertEquals("Source", MainCopy.normalizeQuality("Source"))
+        assertEquals("720p", MainCopy.normalizeQuality("720p"))
         assertEquals(listOf("Original", "Fill", "Fit"), MainCopy.MODES)
         assertEquals(7, MainCopy.RATIOS.size)
         assertTrue(MainCopy.RATIOS.contains("Portrait 9:16"))

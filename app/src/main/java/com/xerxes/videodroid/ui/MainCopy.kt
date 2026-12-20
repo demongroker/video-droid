@@ -38,7 +38,7 @@ data class SocialPreset(
  */
 object MainCopy {
 
-    val QUALITIES = listOf("4K", "1080p", "720p", "480p")
+    val QUALITIES = listOf("4K", "1080p", "720p", "Source")
     val MODES = listOf("Original", "Fill", "Fit")
     val RATIOS = listOf(
         "Landscape 16:9", "Landscape 4:3", "Landscape 21:9",
@@ -55,6 +55,13 @@ object MainCopy {
         SocialPreset("Instagram", "1080p", "Fill", "Portrait 4:5"),
         SocialPreset("Facebook", "1080p", "Fit", "Landscape 16:9"),
     )
+
+    /** Older builds saved 480p; the 480p chip is gone, so those settings open on Source. */
+    fun normalizeQuality(saved: String?): String = when (saved) {
+        null -> "1080p"
+        "480p" -> "Source"
+        else -> saved
+    }
 
     const val EMPTY_URL_NOTICE = "Paste a link or pick a local video"
 

@@ -1,3 +1,11 @@
+## 3.3.7 (versionCode 140)
+
+- Quality chip "480p" is replaced by **Source**: yt-dlp `bv*+ba/b` with no height or
+  codec cap, saved with a `_Source` filename tag. With Re-encode on device enabled,
+  Source keeps the H.264 requirement (phone ffmpeg cannot decode HEVC) but no longer
+  caps at 1080p. Saved 480p settings open on the Source chip; duplicate scan
+  recognises `_source_` in names (N-153).
+
 ## 3.3.6 (versionCode 139)
 
 - Fix 3.3.5: Android only evaluates `pathPattern` when the same intent-filter declares

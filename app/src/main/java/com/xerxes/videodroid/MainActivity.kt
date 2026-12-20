@@ -533,7 +533,7 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
     private fun loadSettings(): DownloadSettings {
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         return DownloadSettings(
-            quality = p.getString(KEY_QUALITY, "1080p") ?: "1080p",
+            quality = com.xerxes.videodroid.ui.MainCopy.normalizeQuality(p.getString(KEY_QUALITY, "1080p")),
             exportOn = p.getBoolean(KEY_EXPORT_ON, true),
             mode = p.getString(KEY_ASPECT_MODE, "Original") ?: "Original",
             ratio = p.getString(KEY_ASPECT_RATIO, "Portrait 9:16") ?: "Portrait 9:16",

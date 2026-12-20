@@ -19,7 +19,7 @@ object DuplicateScan {
     data class Entry(val id: String, val name: String)
 
     /** Quality/aspect tail every name this app writes ends in. */
-    private val QUALITY_TAIL = Regex("""_(?:best|4k|1080p|720p|480p)_""", RegexOption.IGNORE_CASE)
+    private val QUALITY_TAIL = Regex("""_(?:best|4k|1080p|720p|480p|source)_""", RegexOption.IGNORE_CASE)
 
     /** The 6-digit status tag X names carry, e.g. `..._861035_...`. */
     private val STATUS_TAG = Regex("""(?:^|_)(\d{6})(?:_|\.)""")
