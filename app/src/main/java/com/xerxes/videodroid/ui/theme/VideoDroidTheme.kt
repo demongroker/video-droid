@@ -19,25 +19,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Shared navy + gold tokens. Reference implementation lives in Hermes
- * (`app/hermes/updater/ui/HermesTheme.kt`); the hexes are documented in
- * `~/.hermes/plans/design-tokens-navy-gold.md`. Change them there first, then port.
+ * VideoDroid's single black + rose palette.
  *
- * Gold never carries text on a light surface — the light scheme uses a darkened gold.
+ * `res/values/colors.xml` mirrors these dark tokens for the XML/View screens; change both
+ * together. Rose never carries text on a light surface — the light scheme uses a darkened rose.
  */
 object VdPalette {
-  val NavyBase = Color(0xFF0B0F14)
-  val NavyElevated = Color(0xFF141013)
-  val NavyCard = Color(0xFF2A1A1D)
-  val NavyOutline = Color(0xFF3D262A)
+  val InkBase = Color(0xFF0B0F14)
+  val InkElevated = Color(0xFF141013)
+  val InkCard = Color(0xFF2A1A1D)
+  val InkOutline = Color(0xFF3D262A)
 
-  val Gold = Color(0xFFFB7185)
-  val GoldOnLight = Color(0xFFBE123C)
-  val GoldContainerDark = Color(0xFF4C0519)
-  val GoldContainerLight = Color(0xFFFFE4E6)
+  val Rose = Color(0xFFFB7185)
+  val RoseSoft = Color(0xFFFDA4AF)
+  val RoseOnLight = Color(0xFFBE123C)
+  val RoseContainerDark = Color(0xFF4C0519)
+  val RoseContainerLight = Color(0xFFFFE4E6)
 
-  val TextOnNavy = Color(0xFFFFF1F2)
-  val TextMutedOnNavy = Color(0xFFD6B4B8)
+  val TextOnInk = Color(0xFFFFF1F2)
+  val TextMutedOnInk = Color(0xFFD6B4B8)
   val TextOnLight = Color(0xFF241014)
   val TextMutedOnLight = Color(0xFF6B4A4E)
 
@@ -58,7 +58,7 @@ data class VdTones(
 )
 
 private val DarkTones = VdTones(
-  VdPalette.Success, VdPalette.Warning, VdPalette.Danger, VdPalette.TextMutedOnNavy,
+  VdPalette.Success, VdPalette.Warning, VdPalette.Danger, VdPalette.TextMutedOnInk,
 )
 private val LightTones = VdTones(
   VdPalette.SuccessOnLight, VdPalette.WarningOnLight, VdPalette.DangerOnLight,
@@ -68,36 +68,36 @@ private val LightTones = VdTones(
 val LocalVdTones = staticCompositionLocalOf { DarkTones }
 
 /**
- * 1 dp edge on every card. Dark = navy.outline `#2A3A57`; light = `#C7CFDB`.
+ * 1 dp edge on every card. Dark = ink.outline `#3D262A`; light = `#C7CFDB`.
  * Reads the scheme's `outline` slot so the token lives in one place per mode.
  */
 val vdCardBorder: BorderStroke
   @Composable get() = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
 private val DarkScheme = darkColorScheme(
-  primary = VdPalette.Gold,
-  onPrimary = VdPalette.NavyBase,
-  primaryContainer = VdPalette.GoldContainerDark,
+  primary = VdPalette.Rose,
+  onPrimary = VdPalette.InkBase,
+  primaryContainer = VdPalette.RoseContainerDark,
   onPrimaryContainer = Color(0xFFFFE4E6),
-  secondary = Color(0xFFFDBA74),
-  onSecondary = VdPalette.NavyBase,
-  background = VdPalette.NavyBase,
-  onBackground = VdPalette.TextOnNavy,
-  surface = VdPalette.NavyElevated,
-  onSurface = VdPalette.TextOnNavy,
-  surfaceVariant = VdPalette.NavyCard,
-  onSurfaceVariant = VdPalette.TextMutedOnNavy,
+  secondary = VdPalette.RoseSoft,
+  onSecondary = VdPalette.RoseContainerDark,
+  background = VdPalette.InkBase,
+  onBackground = VdPalette.TextOnInk,
+  surface = VdPalette.InkElevated,
+  onSurface = VdPalette.TextOnInk,
+  surfaceVariant = VdPalette.InkCard,
+  onSurfaceVariant = VdPalette.TextMutedOnInk,
   error = VdPalette.Danger,
-  onError = VdPalette.NavyBase,
-  outline = VdPalette.NavyOutline,
+  onError = VdPalette.InkBase,
+  outline = VdPalette.InkOutline,
 )
 
 private val LightScheme = lightColorScheme(
-  primary = VdPalette.GoldOnLight,
+  primary = VdPalette.RoseOnLight,
   onPrimary = Color.White,
-  primaryContainer = VdPalette.GoldContainerLight,
-  onPrimaryContainer = VdPalette.GoldContainerDark,
-  secondary = Color(0xFFC2410C),
+  primaryContainer = VdPalette.RoseContainerLight,
+  onPrimaryContainer = VdPalette.RoseContainerDark,
+  secondary = Color(0xFF9F1239),
   onSecondary = Color.White,
   background = Color(0xFFF7F8FA),
   onBackground = VdPalette.TextOnLight,

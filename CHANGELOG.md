@@ -1,3 +1,9 @@
+## 3.3.7-ui142 (versionCode 142 — test build, not for release)
+
+- UI palette pass (VD-UI-2026-12-28-001): one black + rose palette across the
+  Compose theme and XML/View screens; crash/error screens, shimmer and crash-log
+  rows use the same tokens; README theme updated. No icon or version release.
+
 ## 3.3.7-audit141 (versionCode 141 — test build, not for release)
 
 - Audit test build for VD-AUDIT-2026-12-28-001/002. Split-stream HLS merge via

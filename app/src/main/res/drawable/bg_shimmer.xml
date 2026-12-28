@@ -11,8 +11,8 @@
             <gradient
                 android:angle="45"
                 android:centerColor="@color/vd_shimmer_highlight"
-                android:endColor="#001C1C1E"
-                android:startColor="#003B1F6E"
+                android:endColor="#00141013"
+                android:startColor="#004C0519"
                 android:type="linear" />
             <corners android:radius="8dp" />
         </shape>

@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same palette at night: the app is AMOLED black in both modes. -->
-    <color name="primary">#A78BFA</color>
-    <color name="onPrimary">#1C0E3A</color>
-    <color name="secondary">#34D399</color>
-    <color name="onSecondary">#00251A</color>
+    <!-- Same black + rose tokens at night: the app is dark in both modes. -->
+    <color name="primary">#FB7185</color>
+    <color name="onPrimary">#0B0F14</color>
+    <color name="secondary">#FDA4AF</color>
+    <color name="onSecondary">#4C0519</color>
 
-    <color name="vd_bg">#000000</color>
-    <color name="vd_surface">#0E0E13</color>
-    <color name="vd_surface_high">#16161D</color>
-    <color name="vd_outline">#2A2A35</color>
-    <color name="vd_violet">#A78BFA</color>
-    <color name="vd_violet_soft">#C4B5FD</color>
-    <color name="vd_emerald">#34D399</color>
-    <color name="vd_text">#EDEDF2</color>
-    <color name="vd_text_dim">#9A9AAB</color>
-    <color name="vd_danger">#F87171</color>
+    <color name="vd_bg">#0B0F14</color>
+    <color name="vd_surface">#141013</color>
+    <color name="vd_surface_high">#2A1A1D</color>
+    <color name="vd_outline">#3D262A</color>
+    <color name="vd_accent">#FB7185</color>
+    <color name="vd_accent_soft">#FDA4AF</color>
+    <color name="vd_success">#3FB950</color>
+    <color name="vd_warning">#D29922</color>
+    <color name="vd_text">#FFF1F2</color>
+    <color name="vd_text_dim">#D6B4B8</color>
+    <color name="vd_danger">#FF7469</color>
+    <color name="vd_shimmer_base">#141013</color>
+    <color name="vd_shimmer_highlight">#4C0519</color>
 </resources>

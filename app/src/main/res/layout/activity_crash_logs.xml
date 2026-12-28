@@ -112,7 +112,7 @@
                 android:layout_height="wrap_content"
                 android:text="Copy"
                 android:textAllCaps="false"
-                android:textColor="@color/vd_violet_soft" />
+                android:textColor="@color/vd_accent_soft" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/crashViewerShare"
@@ -121,7 +121,7 @@
                 android:layout_height="wrap_content"
                 android:text="Share"
                 android:textAllCaps="false"
-                android:textColor="@color/vd_violet_soft" />
+                android:textColor="@color/vd_accent_soft" />
         </LinearLayout>
 
         <ScrollView

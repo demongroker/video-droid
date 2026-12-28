@@ -24,10 +24,11 @@ Keep this map current whenever a screen, control or gesture changes.
 | **Open page** | shown after a failed job | In-app WebView so a direct media URL can be picked. |
 | **Login X** | Settings → Log in to X | Signs into X in a WebView; cookies stay on the phone for authenticated downloads. |
 
-Theme: `Theme.Material3.DayNight.NoActionBar` — black background (`#000000`) with a purple
-accent (`#8B5CF6`, soft `#A78BFA`), emerald `#34D399` for storage, `#F87171` for destructive
-actions. No dynamic colour. Every screen calls `Insets.applyTo()` so content stays out of the
-system bars.
+Theme: `Theme.Material3.DayNight.NoActionBar` — one black + rose palette: background
+`#0B0F14`, surfaces `#141013` / `#2A1A1D`, rose accent `#FB7185` (soft `#FDA4AF`),
+green `#3FB950` for success/storage, `#FF7469` for destructive actions. Optional Material You
+accent is off by default in Settings → Appearance. Every screen calls `Insets.applyTo()` so
+content stays out of the system bars.
 
 ## How to use
 

@@ -151,9 +151,9 @@ class CrashLogActivity : AppCompatActivity() {
             val sub = v.findViewById<TextView>(android.R.id.text2)
             val fatal = CrashLog.isCrashFile(row)
             title.text = if (fatal) "Crash · ${row.name}" else "Error · ${row.name}"
-            title.setTextColor(if (fatal) 0xFFF87171.toInt() else 0xFFA78BFA.toInt())
+            title.setTextColor(getColor(if (fatal) R.color.vd_danger else R.color.vd_accent_soft))
             sub.text = "${fmt.format(Date(row.lastModified()))} · ${row.length()} bytes · tap to read"
-            sub.setTextColor(0xFF9E9E9E.toInt())
+            sub.setTextColor(getColor(R.color.vd_text_dim))
             v.setPadding(dp(20), dp(10), dp(20), dp(10))
             return v
         }
