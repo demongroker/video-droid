@@ -18,8 +18,10 @@ data class QueuedJob(
     val id: String = "",
     /** True when the last attempt failed; such rows are not auto-retried. */
     val failed: Boolean = false,
-    /** Why the last attempt failed (shown on the row). */
+    /** Why the last attempt failed (technical detail for Details; row shows a summary). */
     val failReason: String = "",
+    /** Human title once known (page title / tweet text); blank until the worker reports it. */
+    val displayName: String = "",
     /**
      * True when the owner paused this item. Paused rows keep their partial file and
      * progress, are skipped by the pump, and are not counted as waiting.
@@ -31,10 +33,7 @@ data class QueuedJob(
     val attempts: Int = 0,
     /** Epoch ms before which this job must not be picked up again (retry backoff). */
     val retryAfter: Long = 0L,
-) {
-    val displayName: String
-        get() = url.ifBlank { localPath.substringAfterLast('/') }
-}
+)
 
 /**
  * FIFO job list persisted under filesDir/download_queue.json.
@@ -375,6 +374,17 @@ object DownloadQueue {
         loadLocked(ctx).count { it.id !in claimed && !it.failed && !it.paused }
     }
 
+    /** A worker reported the job's real title; store it so the queue row stops showing the URL. */
+    fun setDisplayName(ctx: Context, id: String, name: String) = synchronized(lock) {
+        val clean = name.replace('\n', ' ').replace('\r', ' ').trim().take(140)
+        if (clean.isEmpty()) return
+        val jobs = loadLocked(ctx)
+        val i = jobs.indexOfFirst { it.id == id }
+        if (i < 0 || jobs[i].displayName == clean) return
+        jobs[i] = jobs[i].copy(displayName = clean)
+        saveLocked(ctx, jobs)
+    }
+
     fun setProgress(ctx: Context, id: String, progress: Int, partialPath: String) =
         synchronized(lock) {
             val jobs = loadLocked(ctx)
@@ -423,6 +433,7 @@ object DownloadQueue {
                         localPath = o.optString("local", ""),
                         progress = o.optInt("progress", 0),
                         partialPath = o.optString("partial", ""),
+                        displayName = o.optString("displayName", ""),
                         // Queue files written before 1.9.4 have no id.
                         id = o.optString("id", "").ifEmpty { newId() },
                         failed = o.optBoolean("failed", false),
@@ -482,6 +493,7 @@ object DownloadQueue {
                     put("audio", j.opts.audioOnly)
                     put("local", j.localPath)
                     put("progress", j.progress)
+                    put("displayName", j.displayName)
                     put("partial", j.partialPath)
                     put("failed", j.failed)
                     put("failReason", j.failReason)

@@ -21,6 +21,21 @@ data class DownloadSettings(
     fun isRecommended(): Boolean = MainCopy.isRecommended(quality, mode, trimOn)
 }
 
+/**
+ * The four choices that affect the next Download press, in plain language.
+ *
+ * This is presentation only: it reads the same DownloadSettings fields that
+ * FormatOptions/FormatWorker consume. In particular, the "H.264 only" note on
+ * Quality is the existing export-path rule, and "not needed" matches the copy
+ * path where Original + trim off skips FFmpeg conversion.
+ */
+data class SettingsSummary(
+    val quality: String,
+    val reencode: String,
+    val aspect: String,
+    val trim: String,
+)
+
 /** One social preset: applying it sets quality/mode/ratio and turns trim off. Export is always on. */
 data class SocialPreset(
     val name: String,
@@ -97,6 +112,38 @@ object MainCopy {
         if (m.equals("Fill", ignoreCase = true)) return "crop:$spec"
         if (m.equals("Fit", ignoreCase = true)) return "pad:$spec"
         return spec
+    }
+
+    /**
+     * Active settings summary. It does not invent a resolution/codec table:
+     * quality comes from the chip, and conversion falls out of the same
+     * export + Original/trim condition FormatWorker uses before deciding to copy.
+     */
+    fun settingsSummary(settings: DownloadSettings): SettingsSummary {
+        val exporting = settings.exportOn
+        val originalAspect = settings.mode.equals("Original", ignoreCase = true)
+        val willConvert = exporting && (!originalAspect || settings.trimOn)
+        val quality = if (exporting) {
+            "${settings.quality} · H.264 only"
+        } else {
+            "${settings.quality} · original codec"
+        }
+        val reencode = when {
+            !exporting -> "Off — original file"
+            willConvert -> "On — H.264/AAC"
+            else -> "On — not needed"
+        }
+        val aspect = when {
+            !exporting -> "Not applied"
+            originalAspect -> "Original"
+            else -> "${settings.mode} ${settings.ratio}"
+        }
+        val trim = when {
+            !exporting -> "Not applied"
+            settings.trimOn -> "Trim ${settings.trimStart}s–${settings.trimEnd}s"
+            else -> "Off"
+        }
+        return SettingsSummary(quality, reencode, aspect, trim)
     }
 
     /** The recommended selection is 1080p / Original / trim off — export state is irrelevant. */

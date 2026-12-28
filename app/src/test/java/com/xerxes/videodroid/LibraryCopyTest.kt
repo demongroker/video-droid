@@ -62,6 +62,20 @@ class LibraryCopyTest {
     }
 
     @Test
+    fun duplicatesHiddenOnAnEmptyLibrary() {
+        assertFalse(LibraryCopy.showFindDuplicates(0))
+        assertTrue(LibraryCopy.showFindDuplicates(1))
+        assertEquals("Rescan", LibraryCopy.RESCAN_LABEL)
+    }
+
+    @Test
+    fun scannedLabelShowsTimeOnlyWhenKnown() {
+        assertEquals("", LibraryCopy.scannedLabel(""))
+        assertEquals("", LibraryCopy.scannedLabel("  "))
+        assertEquals("Scanned 14:05", LibraryCopy.scannedLabel("14:05"))
+    }
+
+    @Test
     fun selectionCountNeverTakesAPluralNoun() {
         assertEquals("1 selected", LibraryCopy.selectionCount(1))
         assertEquals("3 selected", LibraryCopy.selectionCount(3))

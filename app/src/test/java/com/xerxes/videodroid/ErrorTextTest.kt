@@ -28,6 +28,22 @@ class ErrorTextTest {
     }
 
     @Test
+    fun queueMessageHidesTechnicalDumpsButKeepsFriendlyCopy() {
+        val technical = ErrorText.queueMessage(
+            "DownloadError: ERROR: You have requested merging of multiple formats " +
+                "but ffmpeg is not installed. Aborting due to --abort-on-error",
+        )
+        assertFalse(technical.contains("DownloadError"))
+        assertFalse(technical.contains("ffmpeg is not installed"))
+        assertTrue(technical.contains("Details"))
+        assertEquals(
+            "Couldn't combine video and audio — no file saved. Try a single-file Source.",
+            ErrorText.queueMessage("Couldn't combine video and audio — no file saved. Try a single-file Source."),
+        )
+        assertEquals("Download failed", ErrorText.queueMessage("   "))
+    }
+
+    @Test
     fun knowsWhatIsWorthRetrying() {
         assertFalse(ErrorText.retryable("NoVideoInTweet"))
         assertFalse(ErrorText.retryable("Unsupported URL"))

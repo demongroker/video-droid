@@ -26,7 +26,8 @@ class QueueCopyTest {
     @Test
     fun failureReasonLivesInTheStateLineNotTheTitle() {
         val s = state(failed = true, failReason = "HTTP 403")
-        assertTrue(s.text.startsWith("Failed — "))
+        assertEquals("Failed", s.label)
+        assertEquals("The site refused the download (403)", s.text)
         assertEquals(QueueTone.BAD, s.tone)
         // the title is the real name, never the error
         assertEquals("[Studio] Some Scene", QueueCopy.title("[Studio] Some Scene", "https://x"))
@@ -35,42 +36,46 @@ class QueueCopyTest {
     @Test
     fun blankFailureReasonStillSaysSomethingUseful() {
         val s = state(failed = true, failReason = "")
-        assertTrue(s.text.startsWith("Failed — "))
-        assertTrue(s.text.length > "Failed — ".length)
+        assertEquals("Failed", s.label)
+        assertTrue(s.text.isNotBlank())
     }
 
     @Test
     fun pausedKeepsItsProgress() {
-        assertEquals("Paused · 40%", state(paused = true, progress = 40).text)
-        assertEquals("Paused", state(paused = true, progress = 0).text)
+        assertEquals("Paused", state(paused = true, progress = 40).label)
+        assertEquals("40% complete", state(paused = true, progress = 40).text)
+        assertEquals("Ready to resume", state(paused = true, progress = 0).text)
         assertEquals(QueueTone.WARN, state(paused = true).tone)
     }
 
     @Test
     fun runningShowsPercentOrEllipsis() {
-        assertEquals("Downloading 12%", state(running = true, progress = 12).text)
-        assertEquals("Downloading…", state(running = true, progress = 0).text)
+        assertEquals("Downloading", state(running = true, progress = 12).label)
+        assertEquals("12%", state(running = true, progress = 12).text)
+        assertEquals("Starting…", state(running = true, progress = 0).text)
         assertEquals(QueueTone.BUSY, state(running = true).tone)
     }
 
     @Test
     fun offlineWordingIsExact() {
         val s = state(online = false)
-        assertEquals("Waiting for connection", s.text)
+        assertEquals("Waiting", s.label)
+        assertEquals("No connection", s.text)
         assertFalse(s.text.contains("resumes automatically"))
     }
 
     @Test
     fun queuedIsTheFallback() {
-        assertEquals("Queued · 7%", state(progress = 7).text)
-        assertEquals("Queued", state().text)
+        assertEquals("Queued", state(progress = 7).label)
+        assertEquals("7%", state(progress = 7).text)
+        assertEquals("Waiting to start", state().text)
         assertEquals(QueueTone.NEUTRAL, state().tone)
     }
 
     @Test
     fun failedOutranksPausedAndRunning() {
         val s = state(failed = true, failReason = "boom", paused = true, running = true, progress = 90)
-        assertTrue(s.text.startsWith("Failed — "))
+        assertEquals("Failed", s.label)
     }
 
     @Test
@@ -122,8 +127,73 @@ class QueueCopyTest {
     }
 
     @Test
+    fun mainRowNeverShowsATechnicalDump() {
+        val s = state(
+            failed = true,
+            failReason = "DownloadError: ERROR: You have requested merging of multiple formats " +
+                "but ffmpeg is not installed. Aborting due to --abort-on-error",
+        )
+        assertEquals("Failed", s.label)
+        assertFalse(s.text.contains("DownloadError"))
+        assertFalse(s.text.contains("ffmpeg"))
+        assertTrue(s.text.contains("Details"))
+    }
+
+    @Test
+    fun detailsCarriesRedactedTechnicalReasonAndHost() {
+        val job = QueuedJob(
+            url = "https://x.com/a/status/1?token=secret",
+            opts = FormatOptions(
+                dlQuality = "Source",
+                exportHeight = 0,
+                aspect = "original",
+                trimEnabled = false,
+                exportEnabled = true,
+            ),
+            failed = true,
+            failReason = "DownloadError: ERROR: https://x.com/a/status/1?token=secret failed",
+            progress = 12,
+            attempts = 2,
+        )
+        val d = QueueCopy.details(job, "Failed")
+        assertTrue(d.contains("State: Failed"))
+        assertTrue(d.contains("Settings: Source · Original · trim off"))
+        assertTrue(d.contains("Source: x.com"))
+        assertTrue(d.contains("Attempts: 2"))
+        assertTrue(d.contains("Error detail:"))
+        assertFalse(d.contains("secret"))
+    }
+
+    @Test
     fun titleFallsBackToUrlAndTrims() {
         assertEquals("https://x/v", QueueCopy.title("", "https://x/v"))
         assertEquals("Name", QueueCopy.title("  Name  ", "https://x/v"))
+    }
+
+    @Test
+    fun urlIsSecondaryOnlyWhenATitleExists() {
+        assertEquals("", QueueCopy.secondaryUrl("", "https://x/v"))
+        assertEquals("https://x/v", QueueCopy.secondaryUrl("Name", " https://x/v "))
+    }
+
+    @Test
+    fun pausedReasonSaysWhy() {
+        assertEquals("Paused by you", QueueCopy.pausedReason(networkPaused = false))
+        assertEquals("No connection — resumes when online", QueueCopy.pausedReason(networkPaused = true))
+    }
+
+    @Test
+    fun screenReaderCopyForStateAndQueueButton() {
+        assertEquals(
+            "Paused at 20 percent",
+            QueueCopy.stateDescription("Paused", "20% complete", paused = true, progress = 20),
+        )
+        assertEquals(
+            "Paused by you",
+            QueueCopy.stateDescription("Paused", "Ready to resume", paused = true, progress = 0),
+        )
+        assertEquals("Queue, 1 item", QueueCopy.queueButtonDescription(1))
+        assertEquals("Queue, 5 items", QueueCopy.queueButtonDescription(5))
+        assertEquals("20 percent", QueueCopy.progressDescription(20))
     }
 }

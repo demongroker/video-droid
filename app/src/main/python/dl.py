@@ -524,6 +524,12 @@ def _hook_status_line(d):
 
 def _hook(d):
     _check_cancel()
+    # Publish the real title as soon as yt-dlp knows it, so the queue row stops showing the URL.
+    if not getattr(_job_state, "title_sent", False):
+        title = ((d.get("info_dict") or {}).get("title") or "").strip()
+        if title:
+            _job_state.title_sent = True
+            _emit("TITLE:" + title.replace("\n", " ").replace("\r", " ")[:300])
     # Size-aware space check, once per job: yt-dlp knows the total only after probing.
     if not getattr(_job_state, "space_checked", False):
         total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0

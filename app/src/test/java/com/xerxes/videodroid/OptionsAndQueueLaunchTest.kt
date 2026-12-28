@@ -109,7 +109,10 @@ class OptionsAndQueueLaunchTest {
         val jobs = DownloadQueue.all(activity)
         assertEquals(1, jobs.size)
         val job = jobs.first()
-        assertEquals("Queued", QueueCopy.state(job.failed, job.failReason, job.url, job.paused, false, true, job.progress).text)
+        assertEquals(
+            "Queued",
+            QueueCopy.state(job.failed, job.failReason, job.url, job.paused, false, true, job.progress).label,
+        )
         controller.pause().stop().destroy()
     }
 
@@ -127,7 +130,7 @@ class OptionsAndQueueLaunchTest {
         val job = DownloadQueue.all(activity).first { it.id == "b2" }
         val line = QueueCopy.state(job.failed, job.failReason, job.url, job.paused, false, true, job.progress)
         // The headline is the media name; the STATE line carries the failure, in plain English.
-        assertTrue("state should show the failure: ${line.text}", line.text.startsWith("Failed"))
+        assertTrue("state should show the failure: ${line.label}", line.label == "Failed")
         assertTrue("failure must be human-readable: ${line.text}", line.text.contains("This video is gone"))
         assertTrue("a 404 row must offer Retry", QueueCopy.showRetry(job.failed, job.failReason))
         assertEquals("Remove", QueueCopy.cancelLabel(job.failed))

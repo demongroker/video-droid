@@ -55,6 +55,7 @@ class LibraryActivity : AppCompatActivity() {
     private val ready = mutableStateOf(false)
     private val storageTextState = mutableStateOf("")
     private val storagePercentState = mutableIntStateOf(0)
+    private val lastScanState = mutableStateOf("")
 
     private var moving = false
 
@@ -103,6 +104,11 @@ class LibraryActivity : AppCompatActivity() {
                     selectedIds = selected.value,
                     storageText = storageTextState.value,
                     storagePercent = storagePercentState.intValue,
+                    lastScanned = lastScanState.value,
+                    onRescan = {
+                        Haptics.tick(this)
+                        reload()
+                    },
                     loadThumb = { item, iv -> LibraryThumbLoader.load(this, item.uri, iv) },
                     onOpen = { item -> open(item) },
                     onToggleSelect = { item -> toggleSelection(item) },
@@ -165,6 +171,9 @@ class LibraryActivity : AppCompatActivity() {
             allItems.value = sortItems(loaded)
             publish()
             updateStorage()
+            val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date())
+            lastScanState.value = LibraryCopy.scannedLabel(now)
         }
     }
 

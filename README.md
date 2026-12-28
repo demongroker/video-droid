@@ -13,9 +13,9 @@ Keep this map current whenever a screen, control or gesture changes.
 
 | Screen | How to reach it | Main controls |
 |---|---|---|
-| **Download** | app icon, or the Download tab | Link field + paste button, **Download**, quality chips (4K / 1080 / 720 / Source), one **Options** button, a sideways-scrolling row of social preset chips, gear icon → Settings. A progress card with **Cancel current** appears only while a job is live. |
+| **Download** | app icon, or the Download tab | Link field + paste button, **Download**, quality chips (4K / 1080 / 720 / Source), an **Active Settings** summary (quality, re-encode, aspect, trim), one **Options** button, a sideways-scrolling row of social preset chips, gear icon → Settings. A progress card with **Cancel current** appears only while a job is live. |
 | **Options sheet** | **Options** on the Download tab | Re-encode on device, aspect (Fill / Fit / Original — greyed out until re-encode is on), ratio, trim. This is the only place these exist. |
-| **Queue** | bottom bar | Every job with a thumbnail, its name, state · quality · live speed and ETA, a progress bar, and pause / resume / cancel. Failed rows get **Retry**. Empty state offers **Go to Download**. |
+| **Queue** | bottom bar | Every job with a thumbnail, its name, a state badge and human message, quality · live speed and ETA, a progress bar, and pause / resume / **Details** / share / cancel. Failed rows get **Retry**; raw technical detail is only inside **Details**. Empty state offers **Go to Download**. |
 | **Library** | bottom bar | Storage bar, **Find duplicates**, **Sort** (newest / largest / name), thumbnail grid with size and duration badges. Tap to play, long-press to select several: Share, Move, Delete. Optional fingerprint/PIN lock. |
 | **About** | Settings → About | Icon, version, check for updates, changelog, GitHub, licences, crash logs. |
 | **Settings** | gear on the Download tab | Simultaneous downloads, Battery, Log in to X, Clear login, Local video, My last link, Recommended settings, Lock the Library, Hide from Gallery, Update download engine, Copy log, Check update, Changelog. |

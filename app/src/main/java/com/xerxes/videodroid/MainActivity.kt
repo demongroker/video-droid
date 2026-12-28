@@ -134,6 +134,7 @@ class MainActivity : AppCompatActivity(), DownloadService.Listener, ShareSheetFr
                         onCancel = { vm.cancel() },
                         onOpenResult = { openResult() },
                         onOpenFailedPage = { openFailedPage() },
+                        onOpenQueue = { startActivity(Intent(this@MainActivity, QueueActivity::class.java)) },
                         onOptions = { openOptionsSheet() },
                         onScanPage = { scanPageForVideos() },
                         onSettings = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },

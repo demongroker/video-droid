@@ -313,6 +313,7 @@ object FormatWorker {
             if (picked != null && picked.exists()) {
                 src = picked
                 title = picked.nameWithoutExtension
+                if (title.isNotBlank()) emit("TITLE:$title")
                 emit("Using local file…")
                 val probe = probeVideo(picked)
                 width = probe.first; height = probe.second; duration = probe.third
@@ -468,6 +469,9 @@ object FormatWorker {
                                     runCatching { android.net.Uri.parse(found.url).host }.getOrNull(),
                             )
                             val resolved = found ?: throw NoMediaOnPageException()
+                            if (resolved.title.isNotBlank()) {
+                                emit("TITLE:${resolved.title.replace('\n', ' ').replace('\r', ' ')}")
+                            }
                             dlModule.callAttr(
                                 "download", resolved.url, opts.dlQuality, work.absolutePath,
                                 "source", cookiePath, opts.exportEnabled,

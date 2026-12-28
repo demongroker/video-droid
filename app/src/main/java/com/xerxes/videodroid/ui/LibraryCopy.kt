@@ -67,6 +67,15 @@ object LibraryCopy {
     /** The toggle offers the OTHER view: in list mode the button says "Grid". */
     fun viewToggleLabel(listMode: Boolean): String = if (listMode) "Grid" else "List"
 
+    /** Duplicate scanning is meaningless on an empty library. */
+    fun showFindDuplicates(totalCount: Int): Boolean = totalCount > 0
+
+    const val RESCAN_LABEL = "Rescan"
+
+    /** "Scanned 14:05" under the storage line; blank until the first scan finishes. */
+    fun scannedLabel(timeOfDay: String): String =
+        if (timeOfDay.isBlank()) "" else "Scanned $timeOfDay"
+
     fun selectionCount(n: Int): String = Texts.selected(n)
 
     /** Storage numbers keep their own formatter; the badges use LibraryFormat. */

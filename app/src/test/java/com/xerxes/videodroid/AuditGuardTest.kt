@@ -68,4 +68,19 @@ class AuditGuardTest {
             svc.contains("} catch (_: Throwable) {\n            runCatching { DownloadQueue.finish("))
         assertTrue("failure path should mark the job failed", svc.contains("Internal error: "))
     }
+
+    @Test
+    fun notificationsUseTheBrandedMonochromeIcon() {
+        val download = text("java/com/xerxes/videodroid/DownloadService.kt")
+        val update = text("java/com/xerxes/videodroid/UpdateService.kt")
+        assertTrue(download.contains("R.drawable.ic_stat_videodroid"))
+        assertTrue(update.contains("R.drawable.ic_stat_videodroid"))
+        assertFalse(download.contains("android.R.drawable.stat_sys_download"))
+        assertFalse(update.contains("android.R.drawable.stat_sys"))
+        val icon = File(root, "res/drawable/ic_stat_videodroid.xml")
+        assertTrue(icon.isFile)
+        val xml = icon.readText()
+        assertTrue(xml.contains("android:width=\"24dp\""))
+        assertTrue(xml.contains("android:height=\"24dp\""))
+    }
 }

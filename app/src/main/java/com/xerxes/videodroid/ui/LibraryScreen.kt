@@ -8,6 +8,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,7 +72,7 @@ data class LibraryItem(
  * intent, and the Activity confirms first. While the lock gate is pending ([ready] = false) no
  * thumbnail or name is rendered at all.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(
     items: List<LibraryItem>,
@@ -82,6 +85,8 @@ fun LibraryScreen(
     selectedIds: Set<Long>,
     storageText: String,
     storagePercent: Int,
+    lastScanned: String,
+    onRescan: () -> Unit,
     loadThumb: (LibraryItem, ImageView) -> Unit,
     onOpen: (LibraryItem) -> Unit,
     onToggleSelect: (LibraryItem) -> Unit,
@@ -95,6 +100,7 @@ fun LibraryScreen(
     onGoDownload: () -> Unit,
 ) {
     val tones = LocalVdTones.current
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     var sortMenuOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -118,12 +124,24 @@ fun LibraryScreen(
                 trackColor = MaterialTheme.colorScheme.outline,
             )
         }
+        if (lastScanned.isNotBlank()) {
+            Text(
+                lastScanned,
+                style = MaterialTheme.typography.bodySmall,
+                color = tones.muted,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
 
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            TextButton(onClick = onFindDuplicates) { Text("Find duplicates") }
+            if (LibraryCopy.showFindDuplicates(totalCount)) {
+                TextButton(onClick = onFindDuplicates) { Text("Find duplicates") }
+            }
+            TextButton(onClick = onRescan) { Text(LibraryCopy.RESCAN_LABEL, color = tones.muted) }
             TextButton(onClick = onToggleView) {
                 Text(LibraryCopy.viewToggleLabel(listMode), color = tones.muted)
             }
@@ -159,15 +177,16 @@ fun LibraryScreen(
         }
 
         if (selectedIds.isNotEmpty()) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     LibraryCopy.selectionCount(selectedIds.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                 )
                 TextButton(onClick = onShareSelected) { Text("Share") }
                 TextButton(onClick = onMoveSelected) { Text("Move", color = tones.muted) }
@@ -237,7 +256,7 @@ fun LibraryScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(if (largeText) 1 else 2),
                 modifier = Modifier.fillMaxSize().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

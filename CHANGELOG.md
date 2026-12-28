@@ -1,3 +1,19 @@
+## 3.3.7-ui143 (versionCode 143 — test build, not for release)
+
+- UI completion (VD-UI-2026-12-28-001): Download now shows an Active Settings
+  summary derived from the same quality/export/aspect/trim choices the worker
+  uses. Queue rows use a clear state badge and keep raw yt-dlp/Python error text
+  behind a Details action. Added a branded 24dp monochrome notification icon.
+- Accessibility pass: wrapping chip/action rows at large font sizes, 48dp back
+  and secondary touch targets, adaptive single-column Library at large font, and
+  no fixed-height primary controls. No privacy defaults, permissions, quality
+  model, launcher icon, or release channel changed.
+- Audit 141 follow-up: queue rows now show the real title once the worker knows it
+  (raw URL becomes a small ellipsized line), state text is a polite live region and
+  the header "N in queue" pill opens the Queue as a described button. Paused rows
+  say why (paused by you / no connection). Library shows a Rescan button with a
+  last-scanned time and hides Find duplicates while empty. (VD-AUDIT-2026-12-28-003)
+
 ## 3.3.7-ui142 (versionCode 142 — test build, not for release)
 
 - UI palette pass (VD-UI-2026-12-28-001): one black + rose palette across the

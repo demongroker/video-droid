@@ -44,7 +44,8 @@
     <Button
         android:id="@+id/crashCopy"
         android:layout_width="match_parent"
-        android:layout_height="50dp"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:layout_marginTop="14dp"
         android:backgroundTint="@color/primary"
         android:text="Copy log"
@@ -54,7 +55,8 @@
     <Button
         android:id="@+id/crashDismiss"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:layout_marginTop="8dp"
         android:backgroundTint="@color/vd_surface_high"
         android:text="Dismiss and continue"

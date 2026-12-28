@@ -255,7 +255,7 @@ class UpdateService : Service() {
 
     private fun baseBuilder(version: String): NotificationCompat.Builder =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_videodroid)
             .setContentTitle("VideoDroid $version")
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -285,7 +285,7 @@ class UpdateService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_stat_videodroid)
             .setContentTitle("VideoDroid $version ready")
             .setContentText("Tap to install")
             .setAutoCancel(true)
@@ -295,7 +295,7 @@ class UpdateService : Service() {
 
     private fun failureNotification(version: String, reason: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setSmallIcon(R.drawable.ic_stat_videodroid)
             .setContentTitle("Update failed")
             .setContentText("$version: $reason")
             .setAutoCancel(true)

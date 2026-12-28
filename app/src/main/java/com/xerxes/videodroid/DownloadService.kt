@@ -345,6 +345,10 @@ class DownloadService : Service() {
 
     /** Per-item status update: drives the summary notification and the UI. */
     private fun publish(id: String, jobLine: String) {
+        if (jobLine.startsWith("TITLE:")) {
+            DownloadQueue.setDisplayName(applicationContext, id, jobLine.removePrefix("TITLE:"))
+            return
+        }
         lastJobLine = jobLine
         liveStatus[id] = jobLine
         // Speed / ETA are per-item and come straight from yt-dlp's progress line, so surface
@@ -588,7 +592,7 @@ class DownloadService : Service() {
         val pct = Regex("""(?:Downloading|Converting(?: \([^)]+\))?|Trimming) (\d+)%""").find(msg)?.groupValues?.get(1)?.toIntOrNull()
         val first = msg.lineSequence().firstOrNull() ?: msg
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_videodroid)
             .setContentTitle("VideoDroid")
             .setContentText(first)
             .setStyle(NotificationCompat.BigTextStyle().bigText(msg))

@@ -103,6 +103,38 @@ class MainCopyTest {
     }
 
     @Test
+    fun activeSettingsSummaryUsesTheFunctionalTruth() {
+        val convert = DownloadSettings(
+            quality = "Source",
+            exportOn = true,
+            mode = "Fit",
+            ratio = "Portrait 9:16",
+            trimOn = true,
+            trimStart = 2,
+            trimEnd = 9,
+        )
+        val s = MainCopy.settingsSummary(convert)
+        assertEquals("Source · H.264 only", s.quality)
+        assertEquals("On — H.264/AAC", s.reencode)
+        assertEquals("Fit Portrait 9:16", s.aspect)
+        assertEquals("Trim 2s–9s", s.trim)
+
+        val off = DownloadSettings(quality = "720p", exportOn = false, mode = "Fill", ratio = "Square 1:1")
+        val o = MainCopy.settingsSummary(off)
+        assertEquals("720p · original codec", o.quality)
+        assertEquals("Off — original file", o.reencode)
+        assertEquals("Not applied", o.aspect)
+        assertEquals("Not applied", o.trim)
+
+        val noOp = DownloadSettings(quality = "1080p", exportOn = true, mode = "Original", trimOn = false)
+        val n = MainCopy.settingsSummary(noOp)
+        assertEquals("1080p · H.264 only", n.quality)
+        assertEquals("On — not needed", n.reencode)
+        assertEquals("Original", n.aspect)
+        assertEquals("Off", n.trim)
+    }
+
+    @Test
     fun presetsKeepTheirExactSettings() {
         val byName = MainCopy.PRESETS.associateBy { it.name }
         assertEquals(7, byName.size)

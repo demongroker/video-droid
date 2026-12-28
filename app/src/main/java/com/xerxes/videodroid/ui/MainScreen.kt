@@ -4,13 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,6 +55,7 @@ import com.xerxes.videodroid.ui.theme.vdCardBorder
  * the download contracts (duplicate refusal BEFORE the intent, pause keeps the partial file,
  * MP4/MKV pipeline, failure reason in the state line) cannot be changed by a layout edit.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
     ui: MainUiState,
@@ -64,6 +71,7 @@ fun MainScreen(
     onCancel: () -> Unit,
     onOpenResult: () -> Unit,
     onOpenFailedPage: () -> Unit,
+    onOpenQueue: () -> Unit,
     onOptions: () -> Unit,
     onScanPage: () -> Unit,
     onSettings: () -> Unit,
@@ -83,31 +91,53 @@ fun MainScreen(
             .padding(horizontal = 16.dp),
     ) {
         // ── Header ──────────────────────────────────────────────────────────────
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "VideoDroid",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (updateChip != null) {
-                    AssistChip(onClick = onUpdateChip, label = { Text(updateChip) })
-                    Spacer(Modifier.width(8.dp))
-                }
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    MainCopy.statePill(ui.activeJobs, ui.queueCount, ui.waiting, ui.progressVisible),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tones.muted,
+                    "VideoDroid",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onSettings) {
                     Icon(
                         painterResource(R.drawable.ic_settings),
                         contentDescription = "Settings",
                         tint = tones.muted,
+                    )
+                }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (updateChip != null) {
+                    AssistChip(onClick = onUpdateChip, label = { Text(updateChip) })
+                }
+                val pill = MainCopy.statePill(ui.activeJobs, ui.queueCount, ui.waiting, ui.progressVisible)
+                if (ui.queueCount > 0) {
+                    Text(
+                        pill,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tones.muted,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = onOpenQueue)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = QueueCopy.queueButtonDescription(ui.queueCount)
+                            }
+                            .padding(vertical = 12.dp),
+                    )
+                } else {
+                    Text(
+                        pill,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tones.muted,
                     )
                 }
             }
@@ -218,7 +248,7 @@ fun MainScreen(
         // ── Primary action ──────────────────────────────────────────────────────
         Button(
             onClick = onGo,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 54.dp),
             shape = MaterialTheme.shapes.small,
         ) {
             Text(MainCopy.goLabel(ui.busy, settings.exportOn), style = MaterialTheme.typography.labelLarge)
@@ -228,7 +258,7 @@ fun MainScreen(
         if (url.isNotBlank() && !ui.busy && !ui.progressVisible) {
             TextButton(
                 onClick = onPreview,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text("Preview before downloading", color = tones.muted)
             }
@@ -236,7 +266,7 @@ fun MainScreen(
         if (MainCopy.showCancel(ui.activeJobs)) {
             TextButton(
                 onClick = onCancel,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text("Cancel current", color = tones.danger)
             }
@@ -249,9 +279,10 @@ fun MainScreen(
             color = tones.muted,
             modifier = Modifier.padding(start = 4.dp, top = 16.dp),
         )
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             MainCopy.QUALITIES.forEach { q ->
                 FilterChip(
@@ -259,6 +290,29 @@ fun MainScreen(
                     onClick = { onQuality(q) },
                     label = { Text(q.removeSuffix("p")) },
                 )
+            }
+        }
+
+        // ── Active settings: one compact summary of what Download will do ───────
+        val summary = MainCopy.settingsSummary(settings)
+        Card(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            border = vdCardBorder,
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    "ACTIVE SETTINGS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tones.muted,
+                )
+                SettingsSummaryRow("Quality", summary.quality)
+                SettingsSummaryRow("Re-encode", summary.reencode)
+                SettingsSummaryRow("Aspect", summary.aspect)
+                SettingsSummaryRow("Trim", summary.trim)
             }
         }
 
@@ -277,10 +331,8 @@ fun MainScreen(
                         ui.statusText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = if (ui.resultUri != null) {
-                            Modifier.fillMaxWidth().clickable { onOpenResult() }
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpenResult() }
                         } else {
                             Modifier.fillMaxWidth()
                         },
@@ -310,12 +362,12 @@ fun MainScreen(
         // ── Options + page scan ─────────────────────────────────────────────────
         OutlinedButton(
             onClick = onOptions,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp),
             shape = MaterialTheme.shapes.small,
         ) { Text("Options") }
         TextButton(
             onClick = onScanPage,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) { Text("Scan page for videos") }
 
         // ── Social presets ──────────────────────────────────────────────────────
@@ -331,5 +383,26 @@ fun MainScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SettingsSummaryRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalVdTones.current.muted,
+            modifier = Modifier.weight(0.35f),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(0.65f),
+        )
     }
 }

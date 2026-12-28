@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.FileProvider
 import com.xerxes.videodroid.ui.Insets
+import com.xerxes.videodroid.ui.QueueCopy
 import com.xerxes.videodroid.ui.QueueScreen
 import com.xerxes.videodroid.ui.theme.VideoDroidTheme
 import java.io.File
@@ -55,6 +58,7 @@ class QueueActivity : AppCompatActivity() {
                     onRetry = { job -> retry(job) },
                     onCancel = { job -> cancelOne(job) },
                     onShare = { job -> share(job) },
+                    onDetails = { job -> showDetails(job) },
                     onPauseToggle = { job ->
                         if (job.paused) DownloadService.resumeOne(this, job.id)
                         else DownloadService.pauseOne(this, job.id)
@@ -150,6 +154,39 @@ class QueueActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * The main row only carries the short state label/message. The redacted
+     * technical reason lives here, selectable, so it cannot clutter or
+     * masquerade as user-facing copy.
+     */
+    private fun showDetails(job: QueuedJob) {
+        val label = QueueCopy.state(
+            failed = job.failed,
+            failReason = job.failReason,
+            url = job.url,
+            paused = job.paused,
+            running = DownloadQueue.isClaimed(job.id),
+            online = isOnline(),
+            progress = job.progress,
+        ).label
+        val body = QueueCopy.details(job, label)
+        val text = TextView(this).apply {
+            text = body
+            setTextColor(getColor(R.color.vd_text))
+            setTextIsSelectable(true)
+            setLineSpacing(0f, 1.1f)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        val scroll = ScrollView(this).apply { addView(text) }
+        AlertDialog.Builder(this)
+            .setTitle("Download details")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
     private fun retry(job: QueuedJob) {
         DownloadQueue.retry(this, job.id)
         DownloadService.resume(this)
@@ -174,7 +211,7 @@ class QueueActivity : AppCompatActivity() {
         val running = DownloadQueue.isClaimed(job.id)
         AlertDialog.Builder(this)
             .setTitle(if (running) "Stop this download?" else "Remove from queue?")
-            .setMessage(job.displayName.take(120))
+            .setMessage(QueueCopy.title(job.displayName, job.url).take(120))
             .setNegativeButton("Keep", null)
             .setPositiveButton(if (running) "Stop" else "Remove") { _, _ ->
                 if (running) {

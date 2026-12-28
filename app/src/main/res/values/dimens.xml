@@ -24,7 +24,7 @@
     <!-- Controls -->
     <dimen name="button_height">54dp</dimen>
     <dimen name="control_height">44dp</dimen>
-    <dimen name="icon_button">40dp</dimen>
+    <dimen name="icon_button">48dp</dimen>
     <dimen name="thumb_small">56dp</dimen>
     <dimen name="thumb_grid_min">112dp</dimen>
     <dimen name="progress_height">6dp</dimen>
