@@ -125,6 +125,10 @@ class HevcOnlyError(Exception):
     """Export path: only H.264 (avc1) is acceptable; source has none."""
 
 
+class NoSingleFileError(Exception):
+    """Merge is unavailable and the source has no progressive video+audio file."""
+
+
 class IncompleteDownload(Exception):
     """The transfer ended early — a truncated file must never be reported as saved."""
     pass
@@ -334,6 +338,30 @@ class NotEnoughSpace(Exception):
 
 
 SPACE_FLOOR = 512 * 1024 * 1024
+
+# Network retries are bounded: a dead connection must fail in a truthful,
+# finite time instead of sleeping forever in the queue.
+MAX_NETWORK_RETRIES = 3
+MAX_RETRY_DELAY_S = 20
+
+
+def _quality_cap(quality):
+    q = str(quality or "").strip().lower()
+    if q in ("source", "best", "4k"):
+        return 2160 if q == "4k" else None
+    if q == "720p":
+        return 720
+    if q == "1080p":
+        return 1080
+    m = re.search(r"(\d{3,4})", q)
+    return int(m.group(1)) if m else 1080
+
+
+def export_format_spec(quality):
+    """H.264-only format selector for Re-encode ON, honoring the chip cap."""
+    cap = _quality_cap(quality)
+    gate = "" if cap is None else "[height<=%d]" % cap
+    return "bv*[vcodec^=avc1]%s+ba/bv*[vcodec^=avc1]%s" % (gate, gate)
 
 
 def _free_bytes(path):
@@ -609,7 +637,8 @@ def _classify_twitter_error(err, had_cookies):
 def download(url, quality, outdir, filename="source", cookiefile=None,
              export_enabled=False, progress=None, referer=None,
              user_agent=None, page_title=None, force_generic=False,
-             cancel_check=None, audio_only=False, subs_mode="off", subs_lang="en"):
+             cancel_check=None, audio_only=False, subs_mode="off", subs_lang="en",
+             separate_streams=True, prefer_single=False):
     """Download one item.
 
     audio_only  -> take the best audio stream (m4a, else opus, else whatever exists) and
@@ -625,12 +654,9 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
         # Export ON: H.264-REQUIRED, no any-codec fallback. The phone's ffmpeg
         # build cannot decode HEVC at all (rc=69 invalid data even in software),
         # so never download HEVC here — fail fast instead (1.6.25).
-        # Source: keep the H.264 requirement for the on-device encode but drop the
-        # 1080 cap — the user explicitly asked for the original resolution.
-        if quality == "Source":
-            fmt = "bv*[vcodec^=avc1]+ba/bv*[vcodec^=avc1]"
-        else:
-            fmt = "bv*[vcodec^=avc1][height<=1080]+ba/bv*[vcodec^=avc1][height<=1080]"
+        # Honor each selected chip's cap: Source uncapped, 4K 2160, 1080p 1080,
+        # 720p 720. The old code hard-capped every non-Source chip at 1080.
+        fmt = export_format_spec(quality)
     else:
         # Export OFF: presets unchanged, may grab HEVC (no convert needed).
         fmt = {
@@ -674,8 +700,8 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
         "noprogress": True,
         # Never give up on a drop: the retry loop below waits for the network
         # to come back instead of failing the job.
-        "retries": float("inf"),
-        "fragment_retries": float("inf"),
+        "retries": MAX_NETWORK_RETRIES,
+        "fragment_retries": MAX_NETWORK_RETRIES,
         # Keep the .part file and resume it on retry/restart instead of
         # restarting the transfer from zero (where the server allows ranges).
         "continuedl": True,
@@ -713,18 +739,24 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
     # Set when a stale cookie file was dropped for this job (see _extract).
     state = {"dropped_cookies": False}
 
-    def _extract(format_spec):
+    def _extract(format_spec, download=True, outtmpl=None, overrides=None):
         run_opts = dict(opts)
         if format_spec is None:
             run_opts.pop("format", None)
         else:
             run_opts["format"] = format_spec
+        if outtmpl is not None:
+            run_opts["outtmpl"] = outtmpl
+        if overrides:
+            run_opts.update(overrides)
+        for key in [k for k, v in run_opts.items() if v is None]:
+            run_opts.pop(key, None)
         _check_cancel()
         attempt = 0
         while True:
             try:
                 with _AbortableYDL(run_opts) as ydl:
-                    return ydl.extract_info(url, download=True)
+                    return ydl.extract_info(url, download=download)
             except (_Cancelled, NeedXLogin, NoVideoInTweet, XUnavailable):
                 raise
             except Exception as exc:
@@ -748,11 +780,206 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
                 if _cancelled or not _is_network_error(exc):
                     raise
                 attempt += 1
-                # 2, 4, 8, 16, 32, 60, 60, ... seconds
-                delay = min(60, 2 ** min(attempt, 6))
-                _emit("Waiting for connection… (resumes automatically)")
+                if attempt > MAX_NETWORK_RETRIES:
+                    _emit("No network after %d attempts" % MAX_NETWORK_RETRIES)
+                    raise
+                # 2, 4, 8 seconds — bounded; no infinite wait in the queue.
+                delay = min(MAX_RETRY_DELAY_S, 2 ** attempt)
+                _emit("Waiting for connection… (retry %d/%d)" % (attempt, MAX_NETWORK_RETRIES))
                 time.sleep(delay)
                 _check_cancel()
+
+    def _stream_kind(f):
+        v = (f.get("vcodec") or "").lower()
+        a = (f.get("acodec") or "").lower()
+        has_v = bool(v) and v != "none"
+        has_a = bool(a) and a != "none"
+        # Some HLS/DASH extractors leave acodec unknown on an audio-only
+        # rendition while explicitly marking vcodec="none". Trust that signal.
+        if not has_a and v == "none":
+            has_a = True
+        # Unknown video codec on a video-only rendition (acodec="none").
+        if not has_v and a == "none" and not v:
+            has_v = True
+        return has_v, has_a
+
+    def _split_pick(meta):
+        """Pick video-only + audio-only, or one progressive file — never a merge."""
+        if not isinstance(meta, dict):
+            return None
+        if meta.get("_type") == "playlist":
+            entries = [e for e in (meta.get("entries") or []) if isinstance(e, dict)]
+            if not entries:
+                return None
+            meta = entries[0]
+        formats = [f for f in (meta.get("formats") or []) if isinstance(f, dict) and f.get("url")]
+        if not formats:
+            return None
+        cap = _quality_cap(quality)
+        if str(quality or "").lower() in ("source", "best"):
+            cap = None
+
+        def ok_height(f):
+            h = int(f.get("height") or 0)
+            return cap is None or h <= 0 or h <= cap
+
+        def ok_codec(f):
+            if not export_enabled:
+                return True
+            return str(f.get("vcodec") or "").lower().startswith("avc1")
+
+        vids = []
+        auds = []
+        combos = []
+        for f in formats:
+            has_v, has_a = _stream_kind(f)
+            if has_v and not has_a and ok_height(f) and ok_codec(f):
+                vids.append(f)
+            elif has_a and not has_v:
+                auds.append(f)
+            elif has_v and has_a and ok_height(f) and ok_codec(f):
+                combos.append(f)
+
+        def vid_key(f):
+            return (int(f.get("height") or 0), int(f.get("tbr") or 0),
+                    int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+        def combo_key(f):
+            return (int(f.get("height") or 0), int(f.get("tbr") or 0),
+                    int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+        def aud_key(f):
+            ext = str(f.get("ext") or "").lower()
+            return (1 if ext in ("m4a", "mp4") else 0, int(f.get("abr") or f.get("tbr") or 0),
+                    int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+        vbest = max(vids, key=vid_key) if vids else None
+        abest = max(auds, key=aud_key) if auds else None
+        cbest = max(combos, key=combo_key) if combos else None
+        if prefer_single:
+            if cbest:
+                return {"kind": "single", "format": cbest, "meta": meta}
+            return {"kind": "none", "meta": meta}
+        if vbest and abest:
+            return {"kind": "split", "video": vbest, "audio": abest, "meta": meta}
+        if cbest:
+            return {"kind": "single", "format": cbest, "meta": meta}
+        # Export asked for H.264 but only another codec exists: tell the truth.
+        if export_enabled:
+            usable_video = [f for f in formats
+                            if _stream_kind(f)[0] and ok_height(f)]
+            if usable_video and not any(ok_codec(f) for f in usable_video):
+                return {"kind": "hevc", "meta": meta}
+        return None
+
+    def _produced(prefix):
+        cands = []
+        for name in os.listdir(outdir):
+            if not name.startswith(prefix):
+                continue
+            if ".part" in name or name.endswith(".ytdl"):
+                continue
+            p = os.path.join(outdir, name)
+            if os.path.isfile(p):
+                cands.append(p)
+        if not cands:
+            return None
+        return max(cands, key=lambda p: os.path.getsize(p))
+
+    def _download_exact(fmt_id, suffix):
+        _check_cancel()
+        outtmpl = os.path.join(outdir, filename + suffix + ".%(ext)s")
+        safe = {
+            "outtmpl": outtmpl,
+            "postprocessors": [],
+            "writesubtitles": False,
+            "writeautomaticsub": False,
+        }
+        safe.pop("merge_output_format", None)
+        # _extract copies opts then updates overrides; remove merge_output_format too.
+        run_over = dict(safe)
+        run_over["merge_output_format"] = None
+        _extract(fmt_id, download=True, overrides=run_over)
+        # yt-dlp treats None as "no value"; remove the key for safety after copy.
+        return _produced(filename + suffix + ".")
+
+    def _split_result(choice):
+        meta = choice.get("meta") or {}
+        base = {
+            "title": meta.get("title") or (page_title or ""),
+            "duration": meta.get("duration") or 0,
+            "stale_cookies": state["dropped_cookies"],
+        }
+        if choice["kind"] == "hevc":
+            raise HevcOnlyError(
+                "This source is HEVC-only. Cannot convert for %s on this phone. "
+                "Try another source." % quality
+            )
+        if choice["kind"] == "none":
+            raise NoSingleFileError(
+                "No single-file version available. Merging is unavailable on this build."
+            )
+        if choice["kind"] == "single":
+            f = choice["format"]
+            _emit("Downloading (single file)...")
+            path = _download_exact(str(f["format_id"]), "")
+            if not path:
+                return None
+            size, expected = _verify_downloaded(path, f)
+            out = dict(base)
+            out.update({
+                "path": path,
+                "width": int(f.get("width") or meta.get("width") or 0),
+                "height": int(f.get("height") or meta.get("height") or 0),
+                "size": size,
+                "expected": expected,
+            })
+            return out
+
+        vf = choice["video"]
+        af = choice["audio"]
+        _emit("Downloading video stream...")
+        vpath = _download_exact(str(vf["format_id"]), ".video")
+        if not vpath:
+            return None
+        _check_cancel()
+        _emit("Downloading audio stream...")
+        apath = _download_exact(str(af["format_id"]), ".audio")
+        if not apath:
+            return None
+        _check_cancel()
+        vsize, _ = _verify_downloaded(vpath, vf)
+        asize, _ = _verify_downloaded(apath, af)
+        expected = int(vf.get("filesize") or vf.get("filesize_approx") or 0) + \
+            int(af.get("filesize") or af.get("filesize_approx") or 0)
+        out = dict(base)
+        out.update({
+            "path": vpath,
+            "video_path": vpath,
+            "audio_path": apath,
+            "merge_required": True,
+            "width": int(vf.get("width") or meta.get("width") or 0),
+            "height": int(vf.get("height") or meta.get("height") or 0),
+            "size": vsize + asize,
+            "expected": expected,
+        })
+        return out
+
+    if separate_streams and not audio_only:
+        try:
+            meta_info = _extract(None, download=False)
+            choice = _split_pick(meta_info)
+            if choice is not None:
+                picked = _split_result(choice)
+                if picked is not None:
+                    return json.dumps(picked)
+        except (_Cancelled, NeedXLogin, NoVideoInTweet, XUnavailable,
+                NotEnoughSpace, HevcOnlyError, NoSingleFileError):
+            raise
+        except Exception:
+            # Metadata probing is optional; fall through to the legacy path for
+            # odd extractors that only work when downloading.
+            pass
 
     try:
         info = _extract(fmt)
@@ -848,6 +1075,19 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
 # --- preview -----------------------------------------------------------------------------
 # Read-only: resolve one progressive stream so the app can show a frame-accurate preview
 # before committing to a download. Nothing is written, no job state is touched.
+
+def download_single(url, quality, outdir, filename="source", cookiefile=None,
+                    export_enabled=False, progress=None, referer=None,
+                    user_agent=None, page_title=None, force_generic=False,
+                    cancel_check=None):
+    """Safe fallback after a failed merge: download the best pre-merged single file."""
+    return download(
+        url, quality, outdir, filename=filename, cookiefile=cookiefile,
+        export_enabled=export_enabled, progress=progress, referer=referer,
+        user_agent=user_agent, page_title=page_title, force_generic=force_generic,
+        cancel_check=cancel_check, separate_streams=True, prefer_single=True,
+    )
+
 
 def _preview_headers(fmt, info):
     h = dict(fmt.get("http_headers") or {})

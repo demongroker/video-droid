@@ -46,15 +46,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Share target that opens the screen so the user can pick options. Same filters the
-             activity itself used to carry; an alias keeps the launcher label "VideoDroid". -->
-        <activity-alias
-            android:name=".ShareWithOptions"
-            android:targetActivity=".MainActivity"
-            android:exported="true"
-            android:label="VideoDroid (choose options)">
-        </activity-alias>
-
         <!-- One-tap share: queues the link with the saved defaults and finishes. No window,
              no recents entry, its own task so nothing is left behind. -->
         <activity
@@ -82,15 +73,11 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <!-- content:// and file:// are REQUIRED: video apps hand the chooser a
-                     content:// URI for a local/cached file (e.g. Porneec passes its own
-                     content:// media). An app that declares only http/https will NOT appear
-                     for those — this is why 3.2.0 still missed. Vela declares content+file
-                     alongside http/https in the same filter; we must do the same. -->
+                <!-- content:// is supported by copying the granted stream into app storage.
+                     file:// is intentionally NOT exposed; links are http/https only. -->
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/octet-stream" />

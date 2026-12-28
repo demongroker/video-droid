@@ -461,7 +461,7 @@ object FormatWorker {
                 }
                 JobDiag.noteStatus("fallback path: $usedPath")
                 if (cancelRequested.get()) return FormatResult(false, "Cancelled")
-                val info = JSONObject(result)
+                var info = JSONObject(result)
                 if (info.optBoolean("stale_cookies", false)) {
                     // The cookie file was present but X rejected it, so this job ran as a guest.
                     // Move the dead file aside (never delete it) and say so, instead of letting
@@ -470,7 +470,52 @@ object FormatWorker {
                         emit("X login expired — cleared. Sign in again in Settings.")
                     }
                 }
-                val dl = File(info.getString("path"))
+                var dl = File(info.getString("path"))
+                if (info.optBoolean("merge_required", false)) {
+                    val vpart = File(info.getString("video_path"))
+                    val apart = File(info.getString("audio_path"))
+                    if (!vpart.exists() || !apart.exists()) {
+                        return FormatResult(false, "Couldn't combine video and audio — no file saved.")
+                    }
+                    emit("Combining video + audio…")
+                    val merged = muxSplit(vpart, apart, work) { emit(it) }
+                    if (merged != null) {
+                        vpart.delete()
+                        apart.delete()
+                        dl = merged
+                        val mp = probeStreams(merged)
+                        info.put("width", mp.width)
+                        info.put("height", mp.height)
+                        info.put("duration", mp.duration)
+                        info.put("expected", merged.length())
+                        emit("Merged video + audio")
+                    } else {
+                        // Merge failed: never expose raw "ffmpeg is not installed".
+                        // Try the best pre-merged single-file version instead.
+                        vpart.delete()
+                        apart.delete()
+                        if (cancelRequested.get()) return FormatResult(false, "Cancelled")
+                        emit("Couldn't combine streams — trying a single-file version…")
+                        val fb = runCatching {
+                            dlModule.callAttr(
+                                "download_single", url, opts.dlQuality, work.absolutePath,
+                                "fallback", cookiePath, opts.exportEnabled,
+                                progressCb, null, PageSniffer.DESKTOP_UA, null, false,
+                                cancelToken,
+                            ).toString()
+                        }.getOrNull()
+                        if (fb == null) {
+                            JobDiag.noteStatus("merge failed and single-file fallback failed")
+                            return FormatResult(
+                                false,
+                                "Couldn't combine video and audio — no single-file version available.",
+                            )
+                        }
+                        info = JSONObject(fb)
+                        dl = File(info.getString("path"))
+                        emit("Downloaded single-file version")
+                    }
+                }
                 if (!dl.exists()) return FormatResult(false, "Download produced no file")
                 src = dl
                 title = info.optString("title", "")
@@ -509,7 +554,7 @@ object FormatWorker {
             JobDiag.noteUrl(url)
             val nameTitle = titleWithTweetId(url, title)
 
-            fun fileNameFor(ext: String): String = fileName(opts, ext, nameTitle, url, context)
+            fun fileNameFor(ext: String): String = fileName(opts, ext, nameTitle, url, context, height)
 
             val originalAspect = opts.aspect.equals("original", ignoreCase = true)
             // Export off, or Original + trim off: never re-encode.
@@ -756,12 +801,13 @@ object FormatWorker {
             }
         } catch (e: Throwable) {
             JobDiag.noteException(e.message ?: e.toString())
-            // Non-fatal: the worker survived, but the job failed — keep a record.
-            CrashLog.writeNonFatal(context, "download", e)
             JobDiag.finishJob()
             if (cancelRequested.get() || isCancelMessage(e.message)) {
                 FormatResult(false, "Cancelled")
             } else {
+                // Non-fatal: the worker survived, but the job failed — keep a record.
+                // Normal cancellations are not errors and must not be logged as such.
+                CrashLog.writeNonFatal(context, "download", e)
                 FormatResult(false, mapError(e.message ?: e.toString(), url))
             }
         }
@@ -829,6 +875,18 @@ object FormatWorker {
         if (s.contains("incomplete")) {
             return "Download incomplete — the connection dropped. Nothing was saved."
         }
+        if (MergePolicy.isPermanentPackagingError(raw)) {
+            return "Couldn't combine video and audio — no file saved. Try a single-file Source."
+        }
+        if (s.contains("video #1 is unavailable") || s.contains("is unavailable")) {
+            return "That X video is unavailable — deleted, private, or region-limited."
+        }
+        if (s.contains("unable to download json metadata")) {
+            return "Couldn't read that X post — X may be rate limiting. Check X login in Settings."
+        }
+        if (s.contains("no single-file version")) {
+            return "Couldn't combine video and audio — no single-file version available."
+        }
         if (s.contains("unsupported url") || s.contains("unsupported site")) {
             return ErrorText.human("unsupported site")
         }
@@ -879,7 +937,7 @@ object FormatWorker {
             || s.contains("timeout") || s.contains("timed out")
             || s.contains("no address associated") || s.contains("enotconn")
             || s.contains("econnrefused") || s.contains("offline")
-        ) {
+            || s.contains("no network after")) {
             return "No network"
         }
         val cleaned = raw.replace(Regex("(?i)cookie[^\\n]*"), "").trim()
@@ -1039,6 +1097,66 @@ object FormatWorker {
         }
     }
 
+    data class StreamProbe(
+        val hasVideo: Boolean,
+        val hasAudio: Boolean,
+        val width: Int,
+        val height: Int,
+        val duration: Double,
+    )
+
+    /** Stream-level probe used to verify a merge really contains both tracks. */
+    fun probeStreams(file: File): StreamProbe {
+        return try {
+            val mi = FFprobeKit.getMediaInformation(file.absolutePath)?.mediaInformation
+                ?: return StreamProbe(false, false, 0, 0, 0.0)
+            val d = mi.duration?.toDoubleOrNull() ?: 0.0
+            var hasV = false
+            var hasA = false
+            var w = 0
+            var h = 0
+            val streams = mi.streams ?: return StreamProbe(false, false, 0, 0, d)
+            for (s in streams) {
+                if (s.type.equals("video", true)) {
+                    hasV = true
+                    if (w == 0 && h == 0) {
+                        w = (s.width ?: 0).toInt()
+                        h = (s.height ?: 0).toInt()
+                    }
+                } else if (s.type.equals("audio", true)) {
+                    hasA = true
+                }
+            }
+            StreamProbe(hasV, hasA, w, h, d)
+        } catch (_: Throwable) {
+            StreamProbe(false, false, 0, 0, 0.0)
+        }
+    }
+
+    /**
+     * Mux video-only + audio-only fragments using the bundled FFmpegKit JNI (never a shell).
+     * Returns null when ffmpeg fails or the output lacks either stream/duration.
+     */
+    private fun muxSplit(
+        video: File,
+        audio: File,
+        outDir: File,
+        status: (String) -> Unit,
+    ): File? {
+        val container = MergePolicy.containerFor(video.name, audio.name)
+        val out = File(outDir, "merged.$container")
+        val session = executeConvert(
+            MergePolicy.muxArgs(video.absolutePath, audio.absolutePath, out.absolutePath, container),
+            0.0,
+            status,
+            "Merging",
+        )
+        if (!ReturnCode.isSuccess(session.returnCode) || !out.exists()) return null
+        val probe = probeStreams(out)
+        if (!probe.hasVideo || !probe.hasAudio || probe.duration <= 0.0) return null
+        return out
+    }
+
     /**
      * Trim off: encode entire input (no -ss, no -t).
      * Trim on: -ss start if > 0; -t only when duration is known and > start+end.
@@ -1128,9 +1246,10 @@ object FormatWorker {
         }
     }
 
-    fun qualityTag(opts: FormatOptions): String {
+    fun qualityTag(opts: FormatOptions, actualHeight: Int = 0): String {
         // An audio job has no resolution to advertise.
         if (opts.audioOnly) return "audio"
+        if (actualHeight > 0) return "${actualHeight}p"
         val q = opts.dlQuality.trim()
         if (q.equals("best", ignoreCase = true)) return "best"
         val digits = q.filter { it.isDigit() }
@@ -1161,7 +1280,7 @@ object FormatWorker {
     }
 
     /** OPT-VIDEODROID-006: build a sortable, identifiable base name. */
-    fun fileNameBase(opts: FormatOptions, title: String?, url: String = ""): String {
+    fun fileNameBase(opts: FormatOptions, title: String?, url: String = "", actualHeight: Int = 0): String {
         val raw = title.orEmpty()
         val idMatch = Regex("\\[(\\d{10,25})\\]").find(raw)
         if (idMatch == null) {
@@ -1179,7 +1298,7 @@ object FormatWorker {
             // the name, and the day stamp keeps related downloads grouped when sorted.
             val dateTag = todayTag()
             val head2 = if (head == "video") "video_${MediaIdentity.shortTag(url)}" else head
-            return "${head2}_${dateTag}_${qualityTag(opts)}"
+            return "${head2}_${dateTag}_${qualityTag(opts, actualHeight)}"
         }
         val statusId = idMatch.groupValues[1]
         val head = raw.substring(0, idMatch.range.first).trim().trimEnd('-', '_', ' ')
@@ -1190,7 +1309,7 @@ object FormatWorker {
         val sid = statusId.takeLast(6)
         // Stage 5 ordering: title first, then the tweet date, then the quality. The short
         // status id stays in the name because that is what the duplicate gate anchors on.
-        val ordered = listOf(account, text, date, sid, qualityTag(opts))
+        val ordered = listOf(account, text, date, sid, qualityTag(opts, actualHeight))
             .filter { it.isNotBlank() && it != "video" }
             .joinToString("_")
         return ordered
@@ -1235,13 +1354,14 @@ object FormatWorker {
         title: String? = null,
         url: String = "",
         context: Context? = null,
+        actualHeight: Int = 0,
     ): String {
         // OPT-VIDEODROID-006: identifiable + sortable. Kept INSIDE the existing
         // function so no call site changes and nothing else is rewritten.
         // For X/Twitter the title is "<account>_-_<post text>-[<status id>]": pull it
         // apart so account, post date and a short stable id lead the name instead of
         // a single word. Non-tweet titles keep exactly the old behaviour.
-        val base = fileNameBase(opts, title, url)
+        val base = fileNameBase(opts, title, url, actualHeight)
         // Stage 5b: same title + date + quality must never overwrite. The second copy is
         // _2, the third _3, and so on; the timestamp is only a last resort past _99.
         return numberedName(base, ext) { name -> downloadNameExists(context, name) }

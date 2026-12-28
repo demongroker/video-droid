@@ -2,9 +2,11 @@ package com.xerxes.videodroid
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import com.xerxes.videodroid.ui.JobSettings
+import java.io.File
 
 /**
  * One-tap share target: takes a link from the share sheet, queues it with the settings the user
@@ -19,7 +21,32 @@ class QuickShareActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val url = sharedUrl(intent)
+        val action = intent?.action
+        val data = intent?.data
+        if (action == Intent.ACTION_VIEW && data != null) {
+            when (ShareLink.scheme(data.toString())) {
+                "content" -> {
+                    copyContentAndStart(data)
+                    return
+                }
+                "http", "https" -> {
+                    startLink(ShareLink.firstLink(data.toString()))
+                    return
+                }
+                else -> {
+                    // file:// and unknown schemes are not exposed or accepted.
+                    toast("No link found")
+                    finish()
+                    return
+                }
+            }
+        }
+        val raw = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: intent?.getStringExtra(Intent.EXTRA_TEXT)
+        startLink(ShareLink.firstLink(raw))
+    }
+
+    private fun startLink(url: String?) {
         if (url.isNullOrBlank()) {
             toast("No link found")
             finish()
@@ -30,23 +57,45 @@ class QuickShareActivity : Activity() {
         finish()
     }
 
-    /** EXTRA_TEXT (or EXTRA_STREAM's text) — trimmed, first URL-ish token wins.
-     *  When opened as a link (ACTION_VIEW from a browser/external-downloader chooser),
-     *  the URL arrives in intent.data rather than EXTRA_TEXT, so check that first. */
-    private fun sharedUrl(intent: Intent?): String? {
-        if (intent == null) return null
-        intent.dataString?.let { data ->
-            val d = data.trim()
-            if (d.startsWith("http://", true) || d.startsWith("https://", true)) return d
-        }
-        val raw = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            ?: intent.getStringExtra(Intent.EXTRA_TEXT)
-        val text = raw?.trim().orEmpty()
-        if (text.isEmpty()) return null
-        return text.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
-            ?: text.split(Regex("\\s+")).firstOrNull { it.isNotBlank() }
+    /**
+     * ACTION_VIEW content://: copy the granted bytes into app storage and run the normal
+     * local-file pipeline. finish() is called on the UI thread after the copy.
+     */
+    private fun copyContentAndStart(uri: Uri) {
+        Thread {
+            var copied: File? = null
+            try {
+                val mime = contentResolver.getType(uri).orEmpty().lowercase()
+                val ext = when {
+                    mime.contains("webm") -> "webm"
+                    mime.contains("quicktime") -> "mov"
+                    mime.contains("x-matroska") -> "mkv"
+                    mime.startsWith("audio/") -> "m4a"
+                    else -> "mp4"
+                }
+                val dir = File(filesDir, "shared").apply { mkdirs() }
+                val out = File(dir, "shared_${System.currentTimeMillis()}.$ext")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("no stream")
+                if (out.length() <= 0L) throw IllegalStateException("empty shared file")
+                copied = out
+                runOnUiThread {
+                    DownloadService.start(
+                        this@QuickShareActivity, uri.toString(), savedDefaults().toFormatOptions(),
+                        localPath = out.absolutePath,
+                    )
+                    toast("Sending to VideoDroid…")
+                    finish()
+                }
+            } catch (_: Throwable) {
+                copied?.delete()
+                runOnUiThread {
+                    toast("Couldn't read shared file")
+                    finish()
+                }
+            }
+        }.start()
     }
 
     /** The same snapshot MainActivity's launchJob() builds, read straight from prefs. */

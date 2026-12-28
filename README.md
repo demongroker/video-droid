@@ -106,8 +106,10 @@ The bundled yt-dlp is frozen inside the APK, so a site change would otherwise ne
 
 ## Privacy
 
-- **FLAG_SECURE is on for every screen.** Nothing appears in screenshots, screen recordings or
-  the system Recents thumbnail. This also blocks your own screenshots of the app.
+- **Screenshots are allowed by default.** The **Allow screenshots** switch in Settings is ON on
+  a fresh install, so `FLAG_SECURE` is not applied and you can capture the app. Turn the switch
+  OFF to block screenshots, screen recordings and the Recents thumbnail. An existing preference
+  is never silently changed.
 - **Library lock** (Settings): fingerprint, or the phone's PIN / pattern / password as fallback,
   before the grid is shown. A phone with no screen lock is told to set one rather than being
   locked out of its own library.

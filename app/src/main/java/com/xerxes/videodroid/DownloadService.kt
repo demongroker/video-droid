@@ -447,17 +447,23 @@ class DownloadService : Service() {
                     networkLost = false
                     netLostMinutes = 0
                     stopNetProbe()
-                    if (isRunning) {
-                        publishGlobal("Connection restored — resuming…")
-                        resume(this@DownloadService)
+                    val paused = runCatching { DownloadQueue.pausedCount(this@DownloadService) }.getOrDefault(0)
+                    when (NetworkWatchdogPolicy.restoredAction(paused, isRunning)) {
+                        "resume_all" -> {
+                            publishGlobal("Connection restored — resuming…")
+                            resumeAll(this@DownloadService)
+                        }
+                        "resume_workers" -> {
+                            publishGlobal("Connection restored — resuming…")
+                            resume(this@DownloadService)
+                        }
                     }
                     return
                 }
                 netLostMinutes++
-                if (netLostMinutes >= NET_LOST_GIVE_UP_MIN) {
-                    if (isRunning) {
-                        publishGlobal("No connection for ${netLostMinutes}m — paused. Tap Resume all.")
-                    }
+                if (NetworkWatchdogPolicy.shouldPause(netLostMinutes)) {
+                    val paused = pauseAll(this@DownloadService)
+                    publishGlobal("No connection for ${netLostMinutes}m — paused $paused job(s). Tap Resume all.")
                     stopNetProbe()
                 } else {
                     netProbeHandler.postDelayed(this, NET_PROBE_MS)
@@ -510,7 +516,17 @@ class DownloadService : Service() {
                 if (!networkLost) return
                 networkLost = false
                 stopNetProbe()
-                if (isRunning) publishGlobal("Connection restored — resuming…")
+                val paused = runCatching { DownloadQueue.pausedCount(this@DownloadService) }.getOrDefault(0)
+                when (NetworkWatchdogPolicy.restoredAction(paused, isRunning)) {
+                    "resume_all" -> {
+                        publishGlobal("Connection restored — resuming…")
+                        resumeAll(this@DownloadService)
+                    }
+                    "resume_workers" -> {
+                        publishGlobal("Connection restored — resuming…")
+                        resume(this@DownloadService)
+                    }
+                }
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }

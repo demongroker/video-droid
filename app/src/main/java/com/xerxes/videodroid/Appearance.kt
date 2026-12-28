@@ -4,7 +4,7 @@ import android.content.Context
 import com.google.android.material.color.DynamicColors
 
 /**
- * Appearance: VideoDroid's own black + violet theme, or Material You on top of it.
+ * Appearance: VideoDroid's own black + purple theme, or Material You on top of it.
  *
  * Off by default so the app looks the way it was designed; when the owner turns it on, the
  * system wallpaper palette replaces the accent while the black background and the layout stay.

@@ -44,8 +44,10 @@ class SettingsActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.clearLoginButton).setOnClickListener {
             XCookies.clear(this)
+            refreshXRow()
             toast("X login cleared")
         }
+        refreshXRow()
         findViewById<Button>(R.id.localButton).setOnClickListener {
             // The picker + import flow lives in MainActivity; hand off rather than duplicate it.
             startActivity(
@@ -175,7 +177,7 @@ class SettingsActivity : AppCompatActivity() {
         btn.text = if (Appearance.materialYouEnabled(this)) {
             "Appearance: Material You"
         } else {
-            "Appearance: VideoDroid (black + violet)"
+            "Appearance: VideoDroid (black + purple)"
         }
     }
 
@@ -193,6 +195,20 @@ class SettingsActivity : AppCompatActivity() {
     // ---- About: hidden crash trigger (debug builds only) ------------------------------
 
     // ---- downloads -----------------------------------------------------------------
+
+    override fun onResume() {
+        super.onResume()
+        refreshXRow()
+    }
+
+    private fun refreshXRow() {
+        val btn = findViewById<Button>(R.id.loginXButton)
+        btn.text = if (XCookies.exists(this)) {
+            "X login — saved on this phone (tap to replace)"
+        } else {
+            "X login — not logged in"
+        }
+    }
 
     private fun setupParallelSpinner() {
         val spinner = findViewById<Spinner>(R.id.parallelSpinner)

@@ -6,6 +6,22 @@
   caps at 1080p. Saved 480p settings open on the Source chip; duplicate scan
   recognises `_source_` in names (N-153).
 
+### Unreleased — VD-AUDIT-2026-12-28-001
+
+- Split video/audio downloads now download both streams and mux them with the bundled
+  FFmpegKit JNI (`-c copy`), verify video + audio + duration with FFprobeKit, then delete
+  the fragments. No shell and no silent dependency on an ffmpeg CLI.
+- Merge failures fall back to the best pre-merged single-file format with honest copy;
+  raw "ffmpeg is not installed" is never shown. Normal cancellations are not crash-logged.
+- Quality chips honor their caps with Re-encode on (4K, 1080p, 720p, Source); filenames
+  use the actual output height; Source + Re-encode is labelled H.264-only.
+- Network retries are bounded (3 attempts) and the five-minute network watchdog now
+  actually pauses the queue and workers, retaining partials; network return resumes them.
+- Share/VIEW accepts only real http(s) links; content:// is copied into app storage;
+  file:// exposure and the unused ShareWithOptions alias are removed.
+- Privacy docs corrected: Allow screenshots is ON by default; existing preference unchanged.
+  X login state is shown in Settings; X unavailable/metadata errors get human copy.
+
 ## 3.3.6 (versionCode 139)
 
 - Fix 3.3.5: Android only evaluates `pathPattern` when the same intent-filter declares
