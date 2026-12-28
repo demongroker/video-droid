@@ -37,9 +37,40 @@ class DlAuditTest(unittest.TestCase):
     def test_export_spec_contains_selected_cap(self):
         dl = load_dl()
         self.assertIn("[height<=720]", dl.export_format_spec("720p"))
+        self.assertIn("[width<=720]", dl.export_format_spec("720p"))
         self.assertIn("[height<=2160]", dl.export_format_spec("4K"))
         self.assertNotIn("height<=", dl.export_format_spec("Source"))
         self.assertIn("vcodec^=avc1", dl.export_format_spec("Source"))
+
+    def test_hls_audio_only_with_unknown_acodec_is_audio(self):
+        dl = load_dl()
+        self.assertEqual((False, True), dl._stream_kind({"vcodec": "none", "acodec": None}))
+        self.assertEqual((True, False), dl._stream_kind({"vcodec": None, "acodec": "none"}))
+        self.assertEqual((False, True), dl._stream_kind({"vcodec": None, "acodec": "mp4a.40.2"}))
+
+    def test_portrait_1080x1920_selected_for_1080p_not_720p(self):
+        dl = load_dl()
+        meta = {"formats": [
+            {"format_id": "vp", "url": "https://x/v.mp4", "width": 1080, "height": 1920,
+             "vcodec": "avc1.640028", "acodec": "none"},
+            {"format_id": "ap", "url": "https://x/a.m4a", "vcodec": "none",
+             "acodec": None, "ext": "m4a", "abr": 128},
+        ]}
+        picked = dl._split_pick_formats(meta, "1080p", False)
+        self.assertIsNotNone(picked)
+        self.assertEqual("split", picked["kind"])
+        self.assertEqual("vp", picked["video"]["format_id"])
+        self.assertIsNone(dl._split_pick_formats(meta, "720p", False))
+
+    def test_subtitle_files_are_kept_apart_from_media(self):
+        dl = load_dl()
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "source.video.mp4"), "wb").write(b"video")
+            open(os.path.join(d, "source.video.en.srt"), "w", encoding="utf-8").write("1\n00:00:00,000 --> 00:00:01,000\nhi\n")
+            open(os.path.join(d, "source.video.id.srt"), "w", encoding="utf-8").write("1\n")
+            got = [os.path.basename(p) for p in dl._subtitle_files(d, "source.video.")]
+            self.assertEqual(["source.video.en.srt", "source.video.id.srt"], got)
 
     def test_retries_are_finite(self):
         dl = load_dl()

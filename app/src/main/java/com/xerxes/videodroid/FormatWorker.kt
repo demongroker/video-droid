@@ -13,6 +13,7 @@ import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
 import com.arthenica.ffmpegkit.Statistics
 import com.chaquo.python.Python
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -88,14 +89,14 @@ object FormatWorker {
      * checks stay as they are; the job id comes from the worker thread that runs them.
      */
     private val cancelAll = AtomicBoolean(false)
-    private val cancelledIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val stopRegistry = JobStopRegistry()
     private val jobIdOfThread = ThreadLocal<String>()
 
     private val cancelRequested = object {
         fun get(): Boolean {
             if (cancelAll.get()) return true
             val id = jobIdOfThread.get() ?: return false
-            return cancelledIds.contains(id)
+            return stopRegistry.isCancelled(id)
         }
 
         fun set(v: Boolean) {
@@ -104,7 +105,7 @@ object FormatWorker {
                 return
             }
             cancelAll.set(false)
-            jobIdOfThread.get()?.let { cancelledIds.remove(it) }
+            jobIdOfThread.get()?.let { stopRegistry.clearCancel(it) }
         }
     }
 
@@ -148,7 +149,7 @@ object FormatWorker {
             requestCancel()
             return
         }
-        cancelledIds.add(id)
+        stopRegistry.cancel(id)
         cancelFfmpegFor(id)
         if (workDir != null) deletePartialLater(workDir)
     }
@@ -159,17 +160,18 @@ object FormatWorker {
             requestPause()
             return
         }
-        cancelledIds.add(id)
+        stopRegistry.cancel(id)
         cancelFfmpegFor(id)
     }
 
     private fun stopEverything(deletePartials: Boolean) {
-        cancelAll.set(true)
-        try {
-            Python.getInstance().getModule("dl").callAttr("set_cancelled", true)
-        } catch (_: Throwable) { }
+        // Target only jobs that are actually running now. Never poison a shared flag
+        // or the Python module: a later Resume/new job on the same thread would see
+        // the stale cancel and exit immediately.
+        val ids = stopRegistry.cancelAll()
+        for (id in ids) cancelFfmpegFor(id)
         val sid = activeFfmpegSessionId.get()
-        if (sid >= 0L) runCatching { FFmpegKit.cancel(sid) }
+        if (sid >= 0L && ids.isNotEmpty()) runCatching { FFmpegKit.cancel(sid) }
         // This item's partials are dead weight once cancelled — remove them,
         // but give the worker a moment to unwind first. Only this item's dir.
         if (deletePartials) activeWorkDir?.let { deletePartialLater(it) }
@@ -209,6 +211,19 @@ object FormatWorker {
         return src.absolutePath.startsWith(dir + File.separator)
     }
 
+    /** Quick Share copies live under filesDir/shared and must not pile up. */
+    fun isQuickShareTemp(context: Context, path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val shared = File(context.filesDir, "shared").absolutePath + File.separator
+        return File(path).absolutePath.startsWith(shared)
+    }
+
+    /** Delete a Quick Share temp copy; returns true when it was ours and is gone. */
+    fun cleanupQuickShareTemp(context: Context, path: String?): Boolean {
+        if (!isQuickShareTemp(context, path)) return false
+        return runCatching { File(path!!).delete() }.getOrDefault(false)
+    }
+
     fun run(
         context: Context,
         url: String,
@@ -220,13 +235,18 @@ object FormatWorker {
         // The job id lives on the worker thread, so every cancel check inside runInner
         // belongs to this item only. Released in `finally` so a reused thread cannot
         // inherit it.
+        stopRegistry.start(id)
         jobIdOfThread.set(id)
         // Per-job diagnostics: parallel downloads must not mix their statuses or exceptions.
         JobDiag.bind(id)
         return try {
             runInner(context, url, opts, status, localPath, id)
         } finally {
-            if (id.isNotEmpty()) cancelledIds.remove(id)
+            val stopped = stoppedFor(id)
+            stopRegistry.finish(id)
+            if (stopRegistry.activeIds().isEmpty()) cancelAll.set(false)
+            // Quick Share content:// copies are temporary; drop them after success or failure.
+            if (!stopped) cleanupQuickShareTemp(context, localPath)
             jobIdOfThread.remove()
             JobDiag.unbind()
         }
@@ -234,7 +254,7 @@ object FormatWorker {
 
     /** True when this item — or everything — was asked to stop. */
     private fun stoppedFor(id: String): Boolean =
-        cancelAll.get() || (id.isNotEmpty() && cancelledIds.contains(id))
+        cancelAll.get() || stopRegistry.isCancelled(id)
 
     private fun runInner(
         context: Context,
@@ -515,6 +535,37 @@ object FormatWorker {
                         dl = File(info.getString("path"))
                         emit("Downloaded single-file version")
                     }
+                }
+                // Subtitles are downloaded alongside the video fragment; embed them with
+                // bundled FFmpegKit after the mux so the split path is not silently subtitle-free.
+                val subArr: JSONArray? = info.optJSONArray("subtitle_paths")
+                val subtitleFiles = ArrayList<File>()
+                if (!opts.audioOnly && subArr != null) {
+                    for (i in 0 until subArr.length()) {
+                        val p = subArr.optString(i, "")
+                        if (p.isNotBlank()) {
+                            val f = File(p)
+                            if (f.exists() && f.length() > 0) subtitleFiles.add(f)
+                        }
+                    }
+                }
+                if (subtitleFiles.isNotEmpty()) {
+                    emit("Embedding subtitles…")
+                    val withSubs = runCatching {
+                        embedSubtitles(dl, subtitleFiles, work) { emit(it) }
+                    }.getOrNull()
+                    if (withSubs != null) {
+                        if (dl.absolutePath != withSubs.absolutePath) dl.delete()
+                        dl = withSubs
+                        val sp = probeStreams(dl)
+                        if (sp.duration > 0.0) info.put("duration", sp.duration)
+                        info.put("expected", dl.length())
+                        emit("Subtitles embedded")
+                    } else {
+                        JobDiag.noteStatus("subtitle embed failed (${subtitleFiles.size} file(s))")
+                        emit("Couldn't embed subtitles — saved video without them")
+                    }
+                    subtitleFiles.forEach { runCatching { it.delete() } }
                 }
                 if (!dl.exists()) return FormatResult(false, "Download produced no file")
                 src = dl
@@ -1131,6 +1182,35 @@ object FormatWorker {
         } catch (_: Throwable) {
             StreamProbe(false, false, 0, 0, 0.0)
         }
+    }
+
+    /**
+     * Add downloaded subtitle tracks without touching the video/audio streams.
+     * Returns null on failure so the caller can keep the subtitle-free video.
+     */
+    private fun embedSubtitles(
+        video: File,
+        subs: List<File>,
+        outDir: File,
+        status: (String) -> Unit,
+    ): File? {
+        val container = MergePolicy.containerFor(video.name, video.name)
+        val out = File(outDir, "subtitled.$container")
+        val session = executeConvert(
+            MergePolicy.subtitleArgs(
+                video.absolutePath,
+                subs.map { it.absolutePath },
+                out.absolutePath,
+                container,
+            ),
+            0.0,
+            status,
+            "Embedding subtitles",
+        )
+        if (!ReturnCode.isSuccess(session.returnCode) || !out.exists()) return null
+        val probe = probeStreams(out)
+        if (!probe.hasVideo || !probe.hasAudio || probe.duration <= 0.0) return null
+        return out
     }
 
     /**

@@ -447,11 +447,11 @@ class DownloadService : Service() {
                     networkLost = false
                     netLostMinutes = 0
                     stopNetProbe()
-                    val paused = runCatching { DownloadQueue.pausedCount(this@DownloadService) }.getOrDefault(0)
+                    val paused = runCatching { DownloadQueue.networkPausedCount(this@DownloadService) }.getOrDefault(0)
                     when (NetworkWatchdogPolicy.restoredAction(paused, isRunning)) {
                         "resume_all" -> {
                             publishGlobal("Connection restored — resuming…")
-                            resumeAll(this@DownloadService)
+                            resumeNetworkPaused(this@DownloadService)
                         }
                         "resume_workers" -> {
                             publishGlobal("Connection restored — resuming…")
@@ -462,8 +462,8 @@ class DownloadService : Service() {
                 }
                 netLostMinutes++
                 if (NetworkWatchdogPolicy.shouldPause(netLostMinutes)) {
-                    val paused = pauseAll(this@DownloadService)
-                    publishGlobal("No connection for ${netLostMinutes}m — paused $paused job(s). Tap Resume all.")
+                    val paused = pauseAllForNetwork(this@DownloadService)
+                    publishGlobal("No connection for ${netLostMinutes}m — paused $paused job(s). Waiting for the connection to return.")
                     stopNetProbe()
                 } else {
                     netProbeHandler.postDelayed(this, NET_PROBE_MS)
@@ -516,11 +516,11 @@ class DownloadService : Service() {
                 if (!networkLost) return
                 networkLost = false
                 stopNetProbe()
-                val paused = runCatching { DownloadQueue.pausedCount(this@DownloadService) }.getOrDefault(0)
+                val paused = runCatching { DownloadQueue.networkPausedCount(this@DownloadService) }.getOrDefault(0)
                 when (NetworkWatchdogPolicy.restoredAction(paused, isRunning)) {
                     "resume_all" -> {
                         publishGlobal("Connection restored — resuming…")
-                        resumeAll(this@DownloadService)
+                        resumeNetworkPaused(this@DownloadService)
                     }
                     "resume_workers" -> {
                         publishGlobal("Connection restored — resuming…")
@@ -749,6 +749,20 @@ class DownloadService : Service() {
             val ids = DownloadQueue.pauseAll(ctx)
             if (ids.isNotEmpty()) FormatWorker.requestPause()
             return ids.size
+        }
+
+        /** Watchdog pause: only these rows are auto-resumed when the connection returns. */
+        fun pauseAllForNetwork(ctx: Context): Int {
+            val ids = DownloadQueue.pauseAllForNetwork(ctx)
+            if (ids.isNotEmpty()) FormatWorker.requestPause()
+            return ids.size
+        }
+
+        /** Resume only watchdog-paused rows; manual pauses stay paused. */
+        fun resumeNetworkPaused(ctx: Context): Int {
+            val n = DownloadQueue.resumeNetworkPaused(ctx)
+            if (n > 0) resume(ctx)
+            return n
         }
 
         fun resumeAll(ctx: Context): Int {

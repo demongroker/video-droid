@@ -1,3 +1,12 @@
+## 3.3.7-audit141 (versionCode 141 — test build, not for release)
+
+- Audit test build for VD-AUDIT-2026-12-28-001/002. Split-stream HLS merge via
+  bundled FFmpegKit JNI, subtitle download/embed on the split path, per-job
+  pause/resume cancellation, watchdog-only network resume (manual pauses stay
+  paused), Quick Share temp cleanup, and regression tests.
+- README quality wording and Appearance label corrected (4K / 1080 / 720 / Source;
+  black + rose).
+
 ## 3.3.7 (versionCode 140)
 
 - Quality chip "480p" is replaced by **Source**: yt-dlp `bv*+ba/b` with no height or

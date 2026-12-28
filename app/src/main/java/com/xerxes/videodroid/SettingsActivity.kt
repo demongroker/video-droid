@@ -177,7 +177,7 @@ class SettingsActivity : AppCompatActivity() {
         btn.text = if (Appearance.materialYouEnabled(this)) {
             "Appearance: Material You"
         } else {
-            "Appearance: VideoDroid (black + purple)"
+            "Appearance: VideoDroid (black + rose)"
         }
     }
 

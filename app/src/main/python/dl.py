@@ -358,10 +358,125 @@ def _quality_cap(quality):
 
 
 def export_format_spec(quality):
-    """H.264-only format selector for Re-encode ON, honoring the chip cap."""
+    """H.264-only format selector for Re-encode ON, honoring the chip cap.
+
+    A 1080p portrait clip is 1080x1920: its long side is 1920, so a height-only
+    gate would reject it. Accept either side at or below the cap.
+    """
     cap = _quality_cap(quality)
-    gate = "" if cap is None else "[height<=%d]" % cap
-    return "bv*[vcodec^=avc1]%s+ba/bv*[vcodec^=avc1]%s" % (gate, gate)
+    if cap is None:
+        return "bv*[vcodec^=avc1]+ba/bv*[vcodec^=avc1]"
+    h = "[height<=%d]" % cap
+    w = "[width<=%d]" % cap
+    return ("bv*[vcodec^=avc1]%s+ba/bv*[vcodec^=avc1]%s+ba/"
+            "bv*[vcodec^=avc1]%s/bv*[vcodec^=avc1]%s") % (h, w, h, w)
+
+
+SUBTITLE_EXTS = (".srt", ".vtt", ".ass", ".ssa", ".lrc")
+
+
+def _stream_kind(f):
+    """Return (has_video, has_audio) for one yt-dlp format dict.
+
+    HLS/DASH extractors often emit audio-only renditions with acodec=None and
+    video-only renditions with a blank vcodec. Trust the explicit "none" side.
+    """
+    v = (f.get("vcodec") or "").lower()
+    a = (f.get("acodec") or "").lower()
+    has_v = bool(v) and v != "none"
+    has_a = bool(a) and a != "none"
+    if not has_a and v == "none":
+        has_a = True
+    if not has_v and a == "none" and not v:
+        has_v = True
+    return has_v, has_a
+
+
+def _split_pick_formats(meta, quality, export_enabled, prefer_single=False):
+    """Pure format chooser for video-only + audio-only or one progressive file."""
+    if not isinstance(meta, dict):
+        return None
+    if meta.get("_type") == "playlist":
+        entries = [e for e in (meta.get("entries") or []) if isinstance(e, dict)]
+        if not entries:
+            return None
+        meta = entries[0]
+    formats = [f for f in (meta.get("formats") or []) if isinstance(f, dict) and f.get("url")]
+    if not formats:
+        return None
+    cap = _quality_cap(quality)
+    if str(quality or "").lower() in ("source", "best"):
+        cap = None
+
+    def ok_height(f):
+        w = int(f.get("width") or 0)
+        h = int(f.get("height") or 0)
+        side = min(w, h) if w > 0 and h > 0 else h
+        return cap is None or side <= 0 or side <= cap
+
+    def ok_codec(f):
+        if not export_enabled:
+            return True
+        return str(f.get("vcodec") or "").lower().startswith("avc1")
+
+    vids = []
+    auds = []
+    combos = []
+    for f in formats:
+        has_v, has_a = _stream_kind(f)
+        if has_v and not has_a and ok_height(f) and ok_codec(f):
+            vids.append(f)
+        elif has_a and not has_v:
+            auds.append(f)
+        elif has_v and has_a and ok_height(f) and ok_codec(f):
+            combos.append(f)
+
+    def vid_key(f):
+        return (int(f.get("height") or 0), int(f.get("tbr") or 0),
+                int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+    def combo_key(f):
+        return (int(f.get("height") or 0), int(f.get("tbr") or 0),
+                int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+    def aud_key(f):
+        ext = str(f.get("ext") or "").lower()
+        return (1 if ext in ("m4a", "mp4") else 0, int(f.get("abr") or f.get("tbr") or 0),
+                int(f.get("filesize") or f.get("filesize_approx") or 0))
+
+    vbest = max(vids, key=vid_key) if vids else None
+    abest = max(auds, key=aud_key) if auds else None
+    cbest = max(combos, key=combo_key) if combos else None
+    if prefer_single:
+        if cbest:
+            return {"kind": "single", "format": cbest, "meta": meta}
+        return {"kind": "none", "meta": meta}
+    if vbest and abest:
+        return {"kind": "split", "video": vbest, "audio": abest, "meta": meta}
+    if cbest:
+        return {"kind": "single", "format": cbest, "meta": meta}
+    if export_enabled:
+        usable_video = [f for f in formats if _stream_kind(f)[0] and ok_height(f)]
+        if usable_video and not any(ok_codec(f) for f in usable_video):
+            return {"kind": "hevc", "meta": meta}
+    return None
+
+
+def _subtitle_files(outdir, prefix):
+    found = []
+    try:
+        names = os.listdir(outdir)
+    except OSError:
+        return found
+    for name in names:
+        if not name.startswith(prefix):
+            continue
+        if not name.lower().endswith(SUBTITLE_EXTS):
+            continue
+        p = os.path.join(outdir, name)
+        if os.path.isfile(p) and os.path.getsize(p) > 0:
+            found.append(p)
+    return sorted(found)
 
 
 def _free_bytes(path):
@@ -789,88 +904,9 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
                 time.sleep(delay)
                 _check_cancel()
 
-    def _stream_kind(f):
-        v = (f.get("vcodec") or "").lower()
-        a = (f.get("acodec") or "").lower()
-        has_v = bool(v) and v != "none"
-        has_a = bool(a) and a != "none"
-        # Some HLS/DASH extractors leave acodec unknown on an audio-only
-        # rendition while explicitly marking vcodec="none". Trust that signal.
-        if not has_a and v == "none":
-            has_a = True
-        # Unknown video codec on a video-only rendition (acodec="none").
-        if not has_v and a == "none" and not v:
-            has_v = True
-        return has_v, has_a
-
     def _split_pick(meta):
         """Pick video-only + audio-only, or one progressive file — never a merge."""
-        if not isinstance(meta, dict):
-            return None
-        if meta.get("_type") == "playlist":
-            entries = [e for e in (meta.get("entries") or []) if isinstance(e, dict)]
-            if not entries:
-                return None
-            meta = entries[0]
-        formats = [f for f in (meta.get("formats") or []) if isinstance(f, dict) and f.get("url")]
-        if not formats:
-            return None
-        cap = _quality_cap(quality)
-        if str(quality or "").lower() in ("source", "best"):
-            cap = None
-
-        def ok_height(f):
-            h = int(f.get("height") or 0)
-            return cap is None or h <= 0 or h <= cap
-
-        def ok_codec(f):
-            if not export_enabled:
-                return True
-            return str(f.get("vcodec") or "").lower().startswith("avc1")
-
-        vids = []
-        auds = []
-        combos = []
-        for f in formats:
-            has_v, has_a = _stream_kind(f)
-            if has_v and not has_a and ok_height(f) and ok_codec(f):
-                vids.append(f)
-            elif has_a and not has_v:
-                auds.append(f)
-            elif has_v and has_a and ok_height(f) and ok_codec(f):
-                combos.append(f)
-
-        def vid_key(f):
-            return (int(f.get("height") or 0), int(f.get("tbr") or 0),
-                    int(f.get("filesize") or f.get("filesize_approx") or 0))
-
-        def combo_key(f):
-            return (int(f.get("height") or 0), int(f.get("tbr") or 0),
-                    int(f.get("filesize") or f.get("filesize_approx") or 0))
-
-        def aud_key(f):
-            ext = str(f.get("ext") or "").lower()
-            return (1 if ext in ("m4a", "mp4") else 0, int(f.get("abr") or f.get("tbr") or 0),
-                    int(f.get("filesize") or f.get("filesize_approx") or 0))
-
-        vbest = max(vids, key=vid_key) if vids else None
-        abest = max(auds, key=aud_key) if auds else None
-        cbest = max(combos, key=combo_key) if combos else None
-        if prefer_single:
-            if cbest:
-                return {"kind": "single", "format": cbest, "meta": meta}
-            return {"kind": "none", "meta": meta}
-        if vbest and abest:
-            return {"kind": "split", "video": vbest, "audio": abest, "meta": meta}
-        if cbest:
-            return {"kind": "single", "format": cbest, "meta": meta}
-        # Export asked for H.264 but only another codec exists: tell the truth.
-        if export_enabled:
-            usable_video = [f for f in formats
-                            if _stream_kind(f)[0] and ok_height(f)]
-            if usable_video and not any(ok_codec(f) for f in usable_video):
-                return {"kind": "hevc", "meta": meta}
-        return None
+        return _split_pick_formats(meta, quality, export_enabled, prefer_single)
 
     def _produced(prefix):
         cands = []
@@ -879,6 +915,8 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
                 continue
             if ".part" in name or name.endswith(".ytdl"):
                 continue
+            if name.lower().endswith(SUBTITLE_EXTS):
+                continue
             p = os.path.join(outdir, name)
             if os.path.isfile(p):
                 cands.append(p)
@@ -886,14 +924,17 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
             return None
         return max(cands, key=lambda p: os.path.getsize(p))
 
-    def _download_exact(fmt_id, suffix):
+    def _download_exact(fmt_id, suffix, with_subs=False):
         _check_cancel()
         outtmpl = os.path.join(outdir, filename + suffix + ".%(ext)s")
+        want_subs = bool(with_subs and subs_mode in ("all", "auto") and not audio_only)
         safe = {
             "outtmpl": outtmpl,
             "postprocessors": [],
-            "writesubtitles": False,
-            "writeautomaticsub": False,
+            "writesubtitles": want_subs,
+            "writeautomaticsub": want_subs,
+            "subtitleslangs": (["all"] if subs_mode == "all" else [subs_lang or "en"]),
+            "subtitlesformat": "srt/best",
         }
         safe.pop("merge_output_format", None)
         # _extract copies opts then updates overrides; remove merge_output_format too.
@@ -922,7 +963,8 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
         if choice["kind"] == "single":
             f = choice["format"]
             _emit("Downloading (single file)...")
-            path = _download_exact(str(f["format_id"]), "")
+            want_subs = subs_mode in ("all", "auto") and not audio_only
+            path = _download_exact(str(f["format_id"]), "", with_subs=want_subs)
             if not path:
                 return None
             size, expected = _verify_downloaded(path, f)
@@ -933,15 +975,18 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
                 "height": int(f.get("height") or meta.get("height") or 0),
                 "size": size,
                 "expected": expected,
+                "subtitle_paths": _subtitle_files(outdir, filename + ".") if want_subs else [],
             })
             return out
 
         vf = choice["video"]
         af = choice["audio"]
+        want_subs = subs_mode in ("all", "auto") and not audio_only
         _emit("Downloading video stream...")
-        vpath = _download_exact(str(vf["format_id"]), ".video")
+        vpath = _download_exact(str(vf["format_id"]), ".video", with_subs=want_subs)
         if not vpath:
             return None
+        subs = _subtitle_files(outdir, filename + ".video.") if want_subs else []
         _check_cancel()
         _emit("Downloading audio stream...")
         apath = _download_exact(str(af["format_id"]), ".audio")
@@ -962,6 +1007,7 @@ def download(url, quality, outdir, filename="source", cookiefile=None,
             "height": int(vf.get("height") or meta.get("height") or 0),
             "size": vsize + asize,
             "expected": expected,
+            "subtitle_paths": subs,
         })
         return out
 

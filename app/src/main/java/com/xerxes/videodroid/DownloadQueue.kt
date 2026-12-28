@@ -25,6 +25,8 @@ data class QueuedJob(
      * progress, are skipped by the pump, and are not counted as waiting.
      */
     val paused: Boolean = false,
+    /** True when the watchdog paused it for a dead network (auto-resumed on reconnect). */
+    val networkPaused: Boolean = false,
     /** How many times this job has been attempted; drives the retry backoff. */
     val attempts: Int = 0,
     /** Epoch ms before which this job must not be picked up again (retry backoff). */
@@ -213,7 +215,7 @@ object DownloadQueue {
         val jobs = loadLocked(ctx)
         val idx = jobs.indexOfFirst { it.id == id }
         if (idx >= 0) {
-            jobs[idx] = jobs[idx].copy(paused = true)
+            jobs[idx] = jobs[idx].copy(paused = true, networkPaused = false)
             saveLocked(ctx, jobs)
         }
     }
@@ -223,7 +225,7 @@ object DownloadQueue {
         val jobs = loadLocked(ctx)
         val idx = jobs.indexOfFirst { it.id == id }
         if (idx >= 0) {
-            jobs[idx] = jobs[idx].copy(paused = false)
+            jobs[idx] = jobs[idx].copy(paused = false, networkPaused = false)
             saveLocked(ctx, jobs)
         }
     }
@@ -240,7 +242,24 @@ object DownloadQueue {
             val j = jobs[i]
             if (j.failed || j.paused) continue
             ids.add(j.id)
-            jobs[i] = j.copy(paused = true)
+            jobs[i] = j.copy(paused = true, networkPaused = false)
+        }
+        if (ids.isNotEmpty()) saveLocked(ctx, jobs)
+        ids
+    }
+
+    /**
+     * Watchdog pause for a lost network. Only these rows are eligible for automatic
+     * resume; rows the owner paused by hand stay paused.
+     */
+    fun pauseAllForNetwork(ctx: Context): List<String> = synchronized(lock) {
+        val jobs = loadLocked(ctx)
+        val ids = ArrayList<String>()
+        for (i in jobs.indices) {
+            val j = jobs[i]
+            if (j.failed || j.paused) continue
+            ids.add(j.id)
+            jobs[i] = j.copy(paused = true, networkPaused = true)
         }
         if (ids.isNotEmpty()) saveLocked(ctx, jobs)
         ids
@@ -254,7 +273,21 @@ object DownloadQueue {
             val j = jobs[i]
             if (!j.paused) continue
             n++
-            jobs[i] = j.copy(paused = false)
+            jobs[i] = j.copy(paused = false, networkPaused = false)
+        }
+        if (n > 0) saveLocked(ctx, jobs)
+        n
+    }
+
+    /** Unpause only jobs the network watchdog paused; manual pauses are left alone. */
+    fun resumeNetworkPaused(ctx: Context): Int = synchronized(lock) {
+        val jobs = loadLocked(ctx)
+        var n = 0
+        for (i in jobs.indices) {
+            val j = jobs[i]
+            if (!j.paused || !j.networkPaused) continue
+            n++
+            jobs[i] = j.copy(paused = false, networkPaused = false)
         }
         if (n > 0) saveLocked(ctx, jobs)
         n
@@ -262,6 +295,10 @@ object DownloadQueue {
 
     fun pausedCount(ctx: Context): Int = synchronized(lock) {
         loadLocked(ctx).count { it.paused }
+    }
+
+    fun networkPausedCount(ctx: Context): Int = synchronized(lock) {
+        loadLocked(ctx).count { it.paused && it.networkPaused }
     }
 
     /**
@@ -391,6 +428,7 @@ object DownloadQueue {
                         failed = o.optBoolean("failed", false),
                         failReason = o.optString("failReason", ""),
                         paused = o.optBoolean("paused", false),
+                        networkPaused = o.optBoolean("networkPaused", false),
                         // Retry bookkeeping. Not persisting these was the 2.1.4 bug:
                         // every load reset attempts to 0, so MAX_ATTEMPTS never fired
                         // and a retryable failure re-looped every 30 s forever.
@@ -448,6 +486,7 @@ object DownloadQueue {
                     put("failed", j.failed)
                     put("failReason", j.failReason)
                     put("paused", j.paused)
+                    put("networkPaused", j.networkPaused)
                     put("attempts", j.attempts)
                     put("retryAfter", j.retryAfter)
                 },

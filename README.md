@@ -13,7 +13,7 @@ Keep this map current whenever a screen, control or gesture changes.
 
 | Screen | How to reach it | Main controls |
 |---|---|---|
-| **Download** | app icon, or the Download tab | Link field + paste button, **Download**, quality chips (4K / 1080 / 720 / 480), one **Options** button, a sideways-scrolling row of social preset chips, gear icon → Settings. A progress card with **Cancel current** appears only while a job is live. |
+| **Download** | app icon, or the Download tab | Link field + paste button, **Download**, quality chips (4K / 1080 / 720 / Source), one **Options** button, a sideways-scrolling row of social preset chips, gear icon → Settings. A progress card with **Cancel current** appears only while a job is live. |
 | **Options sheet** | **Options** on the Download tab | Re-encode on device, aspect (Fill / Fit / Original — greyed out until re-encode is on), ratio, trim. This is the only place these exist. |
 | **Queue** | bottom bar | Every job with a thumbnail, its name, state · quality · live speed and ETA, a progress bar, and pause / resume / cancel. Failed rows get **Retry**. Empty state offers **Go to Download**. |
 | **Library** | bottom bar | Storage bar, **Find duplicates**, **Sort** (newest / largest / name), thumbnail grid with size and duration badges. Tap to play, long-press to select several: Share, Move, Delete. Optional fingerprint/PIN lock. |
@@ -33,7 +33,7 @@ system bars.
 
 Recommended: **1080p** + Original + trim **Off**.
 
-- Quality is **4K / 1080 / 720 / 480** (1080 is the default). Every social preset uses 1080.
+- Quality is **4K / 1080 / 720 / Source** (1080 is the default). Every social preset uses 1080.
 - **Re-encode off:** the original file is saved untouched, FFmpeg is skipped, and aspect is
   greyed out (it would do nothing).
 - **Re-encode on:** choose **Original**, **Fill** (crop) or **Fit** (pad), plus an optional
